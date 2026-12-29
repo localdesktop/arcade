@@ -16,7 +16,7 @@ What the Play Console asks for, in its order. The pictures are next to this file
 
 **Short description** (80 characters at most)
 
-> Play your Windows games on your phone or tablet. Three free games are included.
+> Play Windows games on Android, on phones and tablets. Three games are included.
 
 **Full description**
 
