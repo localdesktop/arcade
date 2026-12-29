@@ -1,0 +1,135 @@
+.hero {
+  --u: max(0.8px, min(100vw / 1280, 100svh / 820));
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 20);
+  height: 100svh;
+  min-height: 24rem;
+  margin-bottom: calc(var(--ld-foot) * -1);
+  padding: calc(var(--ld-top) + 20px) 32px calc(var(--ld-foot) + 28px);
+  background: radial-gradient(60% 55% at 50% 42%, #e4e7ef, var(--ld-ground));
+}
+
+.text h1 {
+  margin: 0 0 calc(var(--u) * 16);
+  font-size: calc(var(--u) * 50);
+}
+
+.room {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 0;
+  container-type: size;
+}
+
+/* As large as fits, with the picture's 20:9 */
+.phone {
+  --w: min(100cqw - 24px, (100cqh - 24px) * 20 / 9);
+  position: relative;
+  box-sizing: content-box;
+  width: var(--w);
+  aspect-ratio: 20 / 9;
+  overflow: hidden;
+  border: calc(var(--w) / 90) solid #0c1210;
+  border-radius: calc(var(--w) / 22);
+  background: #1e1f21;
+  box-shadow: 0 0 0 2px #aeb4bf, 0 calc(var(--w) / 40) calc(var(--w) / 16) rgb(20 32 26 / 0.45);
+}
+
+.phone > :is(img, video) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.phone > button {
+  position: absolute;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.cover {
+  top: 27.9%;
+  width: 16.8%;
+  aspect-ratio: 1;
+  border-radius: 12%;
+}
+
+.cover:nth-of-type(1) {
+  left: 12.7%;
+}
+
+.cover:nth-of-type(2) {
+  left: 32%;
+}
+
+.cover:nth-of-type(3) {
+  left: 51.2%;
+}
+
+.phone > .cover:hover {
+  background: rgb(255 255 255 / 0.18);
+}
+
+.phone > .back {
+  top: 50%;
+  right: 2%;
+  display: grid;
+  place-items: center;
+  width: max(44px, 6%);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: rgb(29 30 32 / 0.94);
+  transform: translateY(-50%);
+}
+
+.back svg {
+  width: 45%;
+  fill: #e8e8eb;
+}
+
+.phone > .back:hover {
+  background: #2f7d3c;
+}
+
+.phone > button:focus-visible {
+  outline: 3px solid var(--ld-green);
+  outline-offset: -3px;
+}
+
+@media (max-width: 760px) {
+  .hero {
+    padding-inline: 12px;
+  }
+}
+
+@media (max-height: 620px) {
+  .hero {
+    height: auto;
+  }
+
+  .room {
+    height: 24rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cover {
+    animation: call 3.6s calc(var(--i) * 0.4s) ease-out infinite;
+  }
+}
+
+@keyframes call {
+  0% {
+    box-shadow: 0 0 0 0 rgb(85 224 108 / 0.7);
+  }
+
+  40%,
+  100% {
+    box-shadow: 0 0 0 1.25rem rgb(85 224 108 / 0);
+  }
+}

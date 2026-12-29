@@ -155,7 +155,7 @@ fn build(project: &Project, args: &Args) -> Result<PathBuf> {
         for name in ["package", "authorities"] {
             manifest = manifest.replace(&format!("{name}=\"{}", project.package), &format!("{name}=\"{package}"));
         }
-        manifest = manifest.replace("\"Local Arcade\"", "\"Local Arcade Dev\"");
+        manifest = manifest.replace("Arcade\"", "Arcade Dev\"");
     }
     let compiled = res::compile(
         &manifest,

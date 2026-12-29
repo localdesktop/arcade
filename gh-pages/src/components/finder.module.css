@@ -1,0 +1,102 @@
+.finder {
+  margin-bottom: var(--ifm-leading);
+  border: 2px solid var(--ld-green);
+  border-radius: 8px;
+  background: #0c1417;
+  color: #a5b3ba;
+}
+
+.finder :focus-visible {
+  outline-color: #fff;
+}
+
+.rules {
+  display: flex;
+  justify-content: space-around;
+  border-bottom: 2px solid var(--ld-green);
+  border-radius: 6px 6px 0 0;
+  background: var(--ld-dark);
+  color: #d6deeb;
+}
+
+.rules label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0 0.5rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rules input {
+  width: 1.125rem;
+  height: 1.125rem;
+  accent-color: var(--ld-green);
+}
+
+.finder ol {
+  margin: 0;
+  padding: 0.5rem 0;
+  list-style: none;
+}
+
+.finder li {
+  display: grid;
+  grid-template-columns: 1.5rem 1fr 4rem 8rem;
+  align-items: center;
+  gap: 0 0.5rem;
+  margin: 0;
+  padding: 0.25rem 0.875rem;
+}
+
+.finder ol li {
+  max-width: none;
+}
+
+.finder li[data-on] {
+  background: var(--ld-green);
+  color: #06140c;
+  font-weight: 700;
+}
+
+.finder svg {
+  width: 1.5em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+}
+
+.finder code {
+  grid-column: 2;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.finder li span:first-of-type {
+  text-align: right;
+}
+
+@media (max-width: 760px) {
+  .finder li {
+    grid-template-columns: 1.5rem auto 1fr;
+  }
+
+  .finder code {
+    grid-column: 2 / -1;
+  }
+
+  .finder li span:first-of-type {
+    grid-column: 2;
+  }
+}
+
+/* It needs JavaScript, and the rules below it say the same. */
+@media print, (scripting: none) {
+  .finder {
+    display: none;
+  }
+}

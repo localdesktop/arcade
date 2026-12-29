@@ -1,6 +1,6 @@
 # Architecture
 
-Local Arcade runs Windows games on arm64 Android. One process of the app, all in Rust, plus Linux
+Local Desktop Arcade runs Windows games on arm64 Android. One process of the app, all in Rust, plus Linux
 processes that it starts.
 
 ```

@@ -903,7 +903,7 @@ impl GlobalDispatch<WlOutput, (i32, i32)> for Server {
             width * 254 / 960,
             height * 254 / 960,
             wl_output::Subpixel::Unknown,
-            "Local Arcade".into(),
+            "Local Desktop Arcade".into(),
             "Phone".into(),
             wl_output::Transform::Normal,
         );

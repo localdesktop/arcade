@@ -1,0 +1,437 @@
+/* The design of Local Desktop's website: dark title bars with green edges around light paper. */
+
+:root {
+  --ld-ground: #cfd2dd;
+  --ld-paper: #f1f1f6;
+  --ld-soft: #e4e6ee;
+  --ld-line: #d9dbe4;
+  --ld-ink: #0f1c14;
+  --ld-muted: #4f5b62;
+  --ld-dark: #14201a;
+  --ld-green: #55e06c;
+  --ld-link: #0a5f2a;
+  --ld-display: "Michroma", "Saira Variable", sans-serif;
+  --ld-top: 2.875rem;
+  --ld-step: 2.625rem;
+  --doc-sidebar-width: 15rem;
+
+  --ifm-color-primary: var(--ld-link);
+  --ifm-color-primary-dark: #095626;
+  --ifm-color-primary-darker: #085124;
+  --ifm-color-primary-darkest: #07431d;
+  --ifm-color-primary-light: #0b692e;
+  --ifm-color-primary-lighter: #0c6d30;
+  --ifm-color-primary-lightest: #0d7b37;
+  --ifm-background-color: var(--ld-ground);
+  --ifm-background-surface-color: var(--ld-paper);
+  --ifm-font-color-base: var(--ld-ink);
+  --ifm-font-color-secondary: var(--ld-muted);
+  --ifm-heading-color: var(--ld-ink);
+  --ifm-font-family-base: "Saira Variable", system-ui, sans-serif;
+  --ifm-font-family-monospace: ui-monospace, SFMono-Regular, Menlo, Consolas, "Roboto Mono", monospace;
+  --ifm-font-size-base: 1.0625rem;
+  --ifm-line-height-base: 1.55;
+  --ifm-link-decoration: underline;
+  --ifm-global-radius: 5px;
+  --ifm-code-background: var(--ld-line);
+  --ifm-code-font-size: 88%;
+  --ifm-hr-border-color: var(--ld-line);
+  --ifm-hr-height: 2px;
+  --ifm-toc-border-color: var(--ld-line);
+  --ifm-table-border-color: #c3c7d4;
+  --ifm-table-stripe-background: transparent;
+  --ifm-table-head-background: var(--ld-soft);
+  --ifm-menu-color: var(--ld-ink);
+  --ifm-menu-color-active: var(--ld-ink);
+  --ifm-menu-color-background-hover: var(--ld-line);
+  --ifm-container-width: 100%;
+  --ifm-container-width-xl: 100%;
+}
+
+::selection {
+  background: var(--ld-green);
+  color: #06140c;
+}
+
+html {
+  font-size: calc(100% + max(0px, min(100vw / 1280, 100svh / 820) - 1px) * 6.4);
+}
+
+:focus-visible {
+  outline: 3px solid var(--ld-link);
+  outline-offset: 2px;
+}
+
+/* Header and title bars */
+
+.ld {
+  --ld-last: calc(var(--count) - 1);
+  --ld-foot: calc(var(--ld-last) * var(--ld-step) + 2.875rem);
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-height: 100svh;
+}
+
+.navbar {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  flex: none;
+  height: var(--ld-top);
+  padding: 0 2rem;
+  background: none;
+  box-shadow: none;
+}
+
+.navbar::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: calc(var(--ld-top) + var(--n) * var(--ld-step) + 10px);
+  background: var(--ld-ground);
+}
+
+.navbar[data-clear]::before {
+  display: none;
+}
+
+.ld-home-link {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  height: var(--ld-top);
+  color: var(--ld-ink);
+  font: 400 1.0625rem/1 var(--ld-display);
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+
+.ld-home-link:hover {
+  color: var(--ld-link);
+  text-decoration: none;
+}
+
+.ld-home-link svg {
+  width: 2.625rem;
+}
+
+.ld-lid,
+.ld-paper {
+  --w: calc(var(--ld-last) - var(--j));
+  width: calc(100% - 1rem - var(--w) * min(3%, 2.75rem));
+  margin-inline: auto;
+}
+
+.ld-lid {
+  position: sticky;
+  top: calc(var(--ld-top) + var(--j) * var(--ld-step));
+  bottom: calc((var(--ld-last) - var(--j)) * var(--ld-step));
+  z-index: 5;
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 2.875rem;
+  padding: 0 1.25rem;
+  border: 2px solid var(--ld-green);
+  border-radius: 8px 8px 0 0;
+  background: var(--ld-dark);
+  color: #f4fff6;
+  font: 400 0.9375rem/1 var(--ld-display);
+  letter-spacing: -0.02em;
+  text-decoration: none;
+  filter: drop-shadow(0 -2px 5px rgb(6 20 12 / 0.28));
+}
+
+.ld-lid:hover {
+  background: var(--ld-link);
+  color: #f4fff6;
+  text-decoration: none;
+}
+
+.ld-lid[aria-current] {
+  background: var(--ld-green);
+  color: #06140c;
+}
+
+.ld-lid:focus-visible {
+  outline-offset: -5px;
+  outline-color: currentColor;
+}
+
+.ld-paper {
+  --ifm-navbar-height: calc(var(--ld-top) + 2.875rem + var(--j) * var(--ld-step));
+  position: relative;
+  z-index: 1;
+  background: var(--ld-paper);
+  scroll-margin-top: var(--ifm-navbar-height);
+}
+
+section.ld-paper {
+  min-height: calc(100svh - var(--ifm-navbar-height));
+}
+
+.ld-home > main {
+  display: block;
+}
+
+.ld-home .navbar {
+  margin-bottom: calc(var(--ld-top) * -1);
+}
+
+.ld-paper :is(.container, .ld-page) {
+  padding: 2rem clamp(1.125rem, 3.4vw, 2.75rem) 3.75rem;
+}
+
+.ld-paper .margin-vert--lg {
+  margin-block: 0 !important;
+}
+
+@media (max-height: 620px) {
+  .ld {
+    --ld-foot: 0px;
+  }
+
+  .navbar,
+  .ld-lid {
+    position: relative;
+    top: auto;
+    bottom: auto;
+  }
+
+  .navbar::before {
+    display: none;
+  }
+
+  .ld-paper {
+    --ifm-navbar-height: 0px;
+  }
+}
+
+/* Type */
+
+/* The name is spelled out because the CSS minifier drops fonts only used through a variable. */
+h1,
+h2,
+.ld-title {
+  font-family: "Michroma", "Saira Variable", sans-serif;
+  font-weight: 400;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+.ld-paper h1,
+.markdown h1:first-child,
+.ld-paper .ld-title {
+  --ifm-h1-font-size: clamp(1.5625rem, 3.2vw, 2.5rem);
+  margin: 0 0 1.125rem;
+  font-size: var(--ifm-h1-font-size);
+  line-height: 1.2;
+}
+
+h2:not(.ld-title) {
+  --ifm-h2-font-size: 1.3125rem;
+  --ifm-h2-vertical-rhythm-top: 1.9;
+  font-size: var(--ifm-h2-font-size);
+  line-height: 1.3;
+}
+
+h3 {
+  --ifm-h3-font-size: 1.25rem;
+}
+
+:is(h3, h4) {
+  font-weight: 700;
+}
+
+:is(.markdown, article) :is(p, li) {
+  max-width: 76ch;
+}
+
+:not(pre) > code {
+  border: 0;
+  padding: 0.12em 0.35em;
+}
+
+.ld-get {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3.25rem;
+  padding: 0 1.375rem;
+  border-radius: 6px;
+  background: var(--ld-green);
+  box-shadow: 0 2px 0 #1f7a33;
+  color: #06140c;
+  font: 400 1rem/1 var(--ld-display);
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+
+.ld-get:hover {
+  background: var(--ld-dark);
+  color: #fff;
+  text-decoration: none;
+}
+
+.ld-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+  gap: 0 2.5rem;
+  margin-top: 1rem;
+}
+
+.ld-links a {
+  color: var(--ld-ink);
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  min-height: 3.25rem;
+  border-bottom: 2px solid #c3c7d4;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.ld-links a:hover {
+  border-color: var(--ld-link);
+  color: var(--ld-link);
+}
+
+/* Manuals */
+
+.ld-manual,
+.ld-paper .container {
+  width: 100%;
+  max-width: 77.5rem;
+  margin-inline: auto;
+}
+
+.ld-manual {
+  display: flex;
+  flex: 1;
+}
+
+.ld-manual .menu {
+  position: sticky;
+  top: var(--ifm-navbar-height);
+  flex: none;
+  align-self: flex-start;
+  width: var(--doc-sidebar-width);
+  max-height: calc(100svh - var(--ifm-navbar-height) - (var(--ld-last) - var(--j)) * var(--ld-step));
+  padding: 10px;
+  font-size: 0.9688rem;
+  font-weight: 500;
+}
+
+.menu__link {
+  min-height: 2.625rem;
+  line-height: 1.3;
+  text-decoration: none;
+}
+
+.menu__link:hover {
+  text-decoration: none;
+}
+
+.menu__list-item > .menu__link--active {
+  background: var(--ld-dark);
+  color: #fff;
+  font-weight: 600;
+}
+
+.ld-page {
+  flex: 1;
+  min-width: 0;
+  border-left: 2px solid var(--ld-line);
+}
+
+.table-of-contents {
+  --ifm-toc-padding-vertical: 0;
+  font-size: 0.9062rem;
+}
+
+.table-of-contents__link {
+  text-decoration: none;
+}
+
+.table-of-contents__link--active {
+  font-weight: 600;
+}
+
+.theme-doc-toc-desktop {
+  max-height: calc(100svh - var(--ifm-navbar-height) - var(--count) * var(--ld-step) - 1rem) !important;
+}
+
+.theme-doc-toc-mobile {
+  --ifm-menu-color-background-active: var(--ld-soft);
+}
+
+.pagination-nav__link {
+  border: 2px solid var(--ld-line);
+  text-decoration: none;
+}
+
+.pagination-nav__link:hover {
+  border-color: var(--ld-link);
+}
+
+@media (max-width: 996px) {
+  .ld-manual {
+    display: block;
+  }
+
+  .ld-manual .menu {
+    z-index: 2;
+    display: flex;
+    width: auto;
+    overflow: auto hidden;
+    padding: 8px;
+    background: var(--ld-paper);
+  }
+
+  .ld-manual :is(.menu__list, .menu__list-item) {
+    display: contents !important;
+  }
+
+  .ld-manual .menu__list-item-collapsible {
+    display: none;
+  }
+
+  .ld-manual .menu__link {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .ld-page {
+    border: 0;
+  }
+}
+
+/* Pictures */
+
+img[src$="#boxed"] {
+  display: block;
+  margin: 0 auto;
+  border: 2px solid var(--ld-ink);
+  border-radius: 6px;
+}
+
+p:has(img[src$="#boxed"]) {
+  max-width: none;
+}
+
+@media (max-width: 760px) {
+  .markdown :is(th, td) {
+    padding: 0.5rem;
+    font-size: 0.875rem;
+  }
+
+  .navbar {
+    padding: 0 0.875rem;
+  }
+
+  .ld-lid {
+    padding: 0 0.875rem;
+    font-size: 0.8438rem;
+  }
+}

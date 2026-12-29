@@ -6,7 +6,7 @@ What the Play Console asks for, in its order. The pictures are next to this file
 
 | Field | Answer |
 |---|---|
-| App name | Local Arcade: PC games |
+| App name | Local Desktop Arcade: PC Games |
 | Default language | English (United States) |
 | App or game | App |
 | Free or paid | Free (a free app can't become paid later) |
@@ -22,7 +22,7 @@ What the Play Console asks for, in its order. The pictures are next to this file
 
 > Play the Windows games you own on Android.
 >
-> Tap + and choose the game: its installer, its folder as a ZIP file, or the image of its disc. Local Arcade installs it and finds the program that starts it. Then the game is a cover in your library, one tap away.
+> Tap + and choose the game: its installer, its folder as a ZIP file, or the image of its disc. Local Desktop Arcade installs it and finds the program that starts it. Then the game is a cover in your library, one tap away.
 >
 > • Opens EXE, MSI, ZIP, RAR, 7Z and ISO files
 > • Play by touch, or put buttons and sticks over the game, your own for each game
@@ -40,7 +40,7 @@ What the Play Console asks for, in its order. The pictures are next to this file
 >
 > The user manual is at https://localdesktop.github.io/arcade/
 >
-> Local Arcade is made with Wine and is not affiliated with Microsoft. Windows is a trademark of Microsoft Corporation.
+> Local Desktop Arcade is made with Wine and is not affiliated with Microsoft. Windows is a trademark of Microsoft Corporation.
 
 | Field | Answer |
 |---|---|
@@ -55,7 +55,7 @@ What the Play Console asks for, in its order. The pictures are next to this file
 
 | Declaration | Answer |
 |---|---|
-| Privacy policy | https://localdesktop.github.io/privacy/ |
+| Privacy policy | https://localdesktop.github.io/arcade/privacy/ |
 | Ads | No |
 | App access | Everything works without an account |
 | Content rating | Category "All other app types". No violence, sex, drugs, gambling or bad language. Users interact: **Yes**, as OpenTTD can be played with others over the internet, with chat |
@@ -74,6 +74,7 @@ What the Play Console asks for, in its order. The pictures are next to this file
 
 2. Upload `target/apk/release/localarcade.aab` under **Test and release**, **Internal testing**. Install it from there on a phone.
 3. Promote that release to **Production** and send it for review.
+4. Once it is in the store, make the button in `gh-pages/src/pages/index.tsx` a link to it.
 
 A note for the reviewer:
 

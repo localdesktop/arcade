@@ -26,7 +26,7 @@ use super::mixer::{duration, gain, Decoder, Frame, Mixer, Voice, RATE};
 const SINK: u32 = 0;
 const SINK_NAME: &str = "localarcade";
 /// Some games expect a space in the name.
-const SINK_DESCRIPTION: &str = "Local Arcade";
+const SINK_DESCRIPTION: &str = "Local Desktop Arcade";
 
 const HEADER: usize = 20;
 const COMMAND: u32 = u32::MAX;

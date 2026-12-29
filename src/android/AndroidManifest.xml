@@ -4,15 +4,17 @@
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
     <uses-permission android:name="android.permission.INTERNET" />
     <application
-        android:label="Local Arcade"
+        android:label="Local Desktop Arcade"
         android:icon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
         android:hasCode="true"
         android:appCategory="game"
         android:enableOnBackInvokedCallback="false"
         android:extractNativeLibs="true">
+        <!-- Its label is short, as home screens cut the full name to that of Local Desktop. -->
         <activity
             android:name="io.github.localdesktop.arcade.Main"
+            android:label="Arcade"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode|navigation|touchscreen"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustNothing"

@@ -1,4 +1,4 @@
-# Local Arcade
+# Local Desktop Arcade
 
 Windows games on Android, from the makers of [Local Desktop](https://localdesktop.github.io). The [user manual](https://localdesktop.github.io/arcade/) is on the website.
 
@@ -43,5 +43,15 @@ cargo test --lib
 ```
 
 Before the first build, `src/bin/pack.rs` downloads Linux, Wine and the games, and packs them into `.runtime/assets`. That needs `7z` and takes some minutes. `src/bin/linux.lock` pins every package of Linux and Wine by its checksum. To update it, change the constants in `pack.rs` and run `cargo run --release --bin pack lock`. See [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Website
+
+`gh-pages` has the website with the user manual (`manual/`) and the privacy policy. A push to `main` publishes it.
+
+```sh
+cd gh-pages
+pnpm install
+pnpm start
+```
 
 GPL-3.0-or-later.
