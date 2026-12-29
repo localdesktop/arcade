@@ -502,6 +502,9 @@ impl App {
             if let Some(play) = &self.playing {
                 play.pause(wanted);
             }
+            if wanted {
+                self.show_keyboard(false);
+            }
         }
     }
 
@@ -513,6 +516,17 @@ impl App {
                 log::error!("{error:?}");
             }
         }
+    }
+
+    /// Closes what is open, or opens the bar. Returns whether there was one to open or close.
+    fn back(&mut self) -> bool {
+        if self.ui.back() {
+            return true;
+        }
+        if self.is_in_game {
+            self.ui.show_bar();
+        }
+        self.is_in_game
     }
 
     fn show_keyboard(&mut self, show: bool) {
@@ -552,6 +566,10 @@ impl App {
         let actions = if self.is_in_game {
             if !self.state.has_monitor {
                 self.compositor.draw();
+            }
+            if self.state.keyboard && self.ui.is_open() {
+                // Hidden by the user, maybe, without a word to us.
+                self.state.keyboard = system::insets(&self.app).is_ok_and(|it| it.1);
             }
             self.ui.game_bar(&self.state)
         } else {
@@ -640,8 +658,6 @@ impl App {
                 self.games.choose(number(&id), entry);
             }
             Action::Keyboard(_) => {
-                // Hidden by the user, maybe, without a word to us.
-                self.state.keyboard &= system::insets(&self.app).is_ok_and(|it| it.1);
                 self.show_keyboard(!self.state.keyboard);
             }
             Action::Pointer(mode) => {
@@ -713,8 +729,8 @@ impl App {
                 self.changed = true;
                 // No game needs this one, and nothing else of a controller opens the bar.
                 if key == Keycode::ButtonMode && self.is_in_game {
-                    if pressed && !self.ui.back() {
-                        self.ui.show_bar();
+                    if pressed {
+                        self.back();
                     }
                     return InputStatus::Handled;
                 }
@@ -731,12 +747,8 @@ impl App {
                     if event.repeat_count() > 0 {
                         return InputStatus::Handled;
                     }
-                    let is_done = self.ui.back();
-                    if !is_done && self.is_in_game {
-                        self.ui.show_bar();
-                    }
                     // Android's own answer is to leave the app.
-                    return match is_done || self.is_in_game {
+                    return match self.back() {
                         true => InputStatus::Handled,
                         false => InputStatus::Unhandled,
                     };
