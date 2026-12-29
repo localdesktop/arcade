@@ -1,15 +1,17 @@
 mod compositor;
+mod controllers;
 mod games;
 mod keys;
 mod library;
 mod linux;
+mod monitor;
 mod screen;
 mod sound;
 mod system;
 mod trackpad;
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     fs,
     os::unix::fs::PermissionsExt,
     path::Path,
@@ -23,14 +25,15 @@ use android_activity::{
 };
 use anyhow::{Context, Result};
 use compositor::{Compositor, Phase};
+use egui_glow::glow::{self, HasContext};
 use games::{Game, Games, Play, Work};
 use library::{Action, GameCard, GameState, Insets, LibraryState, Picture, PointerMode, Status, TouchPhase, Ui, View};
 use linux::Linux;
-use screen::Screen;
+use screen::{Screen, Target};
 use sound::Sound;
 use trackpad::Trackpad;
 
-use crate::core::pe;
+use crate::core::{pad, pe};
 
 /// Between two pictures of a game while the screen doesn't set the pace.
 const FRAME: Duration = Duration::from_millis(16);
@@ -88,9 +91,15 @@ struct App {
     trackpad: Trackpad,
     /// Android gives us the way of the mouse, and shows no pointer.
     has_capture: bool,
+    is_paused: bool,
     /// What the game thinks is held.
     buttons: u32,
     keys: Vec<(u32, Instant)>,
+    /// What the buttons on the screen hold.
+    held: BTreeSet<u32>,
+    /// Since when they aim.
+    aimed: Option<Instant>,
+    repeats: bool,
     fingers: Vec<i32>,
     /// When the first of them came.
     touched: Instant,
@@ -123,6 +132,9 @@ impl App {
         let screen = Screen::new()?;
         let sound = Sound::start(&run.join("pulse"));
         let view = View { size: [1, 1], insets: Insets::default(), scale: 1.0 };
+        controllers::start(&linux);
+        monitor::start(&app);
+        system::watch(&app)?;
         app.set_window_flags(WindowManagerFlags::KEEP_SCREEN_ON, WindowManagerFlags::empty());
         Ok(Self {
             ui: Ui::new(screen.gl().clone())?,
@@ -138,11 +150,15 @@ impl App {
             is_closing: false,
             problems: HashMap::new(),
             icons: HashMap::new(),
-            state: GameState { view, keyboard: false, pointer: PointerMode::Touch, sound: true, fill: false },
+            state: GameState { view, keyboard: false, pointer: PointerMode::Touch, sound: true, fill: false, has_monitor: false },
             trackpad: Trackpad::default(),
             has_capture: false,
+            is_paused: false,
             buttons: 0,
             keys: Vec::new(),
+            held: BTreeSet::new(),
+            aimed: None,
+            repeats: false,
             fingers: Vec::new(),
             touched: Instant::now(),
             releases: Vec::new(),
@@ -167,11 +183,15 @@ impl App {
             if let Ok(mut events) = app.input_events_iter() {
                 while events.next(|event| self.input(event)) {}
             }
+            self.follow_monitor();
             self.release(Instant::now());
+            self.hold();
             self.compositor.dispatch();
             self.follow_game();
             self.capture();
-            if self.screen.size() != (0, 0) {
+            self.pause();
+            controllers::set_heard(self.hears());
+            if self.screen.size(Target::Phone) != (0, 0) {
                 self.draw();
             }
             // Those that don't draw have to go on as well.
@@ -185,7 +205,7 @@ impl App {
     fn sleep(&self) -> Duration {
         let mut wait = IDLE;
         // Without a window, what is due stays due.
-        if self.screen.size() != (0, 0) {
+        if self.screen.size(Target::Phone) != (0, 0) {
             if self.changed || self.is_in_game && self.compositor.needs_redraw() {
                 return Duration::ZERO;
             }
@@ -200,6 +220,9 @@ impl App {
         if self.compositor.awaits_frame() {
             wait = wait.min(FRAME.saturating_sub(self.last_frame.elapsed()));
         }
+        if self.repeats || self.aimed.is_some() {
+            wait = wait.min(FRAME);
+        }
         wait
     }
 
@@ -212,13 +235,13 @@ impl App {
         match event {
             MainEvent::InitWindow { .. } | MainEvent::WindowResized { .. } => {
                 if let Some(window) = self.app.native_window() {
-                    if let Err(error) = self.screen.attach(&window) {
+                    if let Err(error) = self.screen.attach(Target::Phone, &window) {
                         log::error!("{error:?}");
                     }
                 }
                 self.measure();
             }
-            MainEvent::TerminateWindow { .. } => self.screen.detach(),
+            MainEvent::TerminateWindow { .. } => self.screen.detach(Target::Phone),
             MainEvent::Start => {
                 if let Some(sound) = &self.sound {
                     sound.resume();
@@ -248,7 +271,7 @@ impl App {
     }
 
     fn measure(&mut self) {
-        let (width, height) = self.screen.size();
+        let (width, height) = self.screen.size(Target::Phone);
         if (width, height) == (0, 0) {
             return;
         }
@@ -258,8 +281,45 @@ impl App {
         // The user can hide it as well.
         self.state.keyboard &= has_keyboard;
         self.state.view = View { size: [width, height], insets, scale };
+        let (width, height) = self.game_size();
         self.compositor.set_screen(width, height);
         self.changed = true;
+    }
+
+    /// Of the screen that the game is on.
+    fn game_size(&self) -> (u32, u32) {
+        self.screen.size(if self.state.has_monitor { Target::Monitor } else { Target::Phone })
+    }
+
+    fn follow_monitor(&mut self) {
+        let Some(window) = monitor::take_change() else { return };
+        self.let_go();
+        let result = match window {
+            Some(window) => self.screen.attach(Target::Monitor, &window),
+            None => {
+                self.screen.detach(Target::Monitor);
+                Ok(())
+            }
+        };
+        if let Err(error) = result {
+            log::error!("{error:?}");
+        }
+        self.state.has_monitor = self.screen.size(Target::Monitor) != (0, 0);
+        self.clear_monitor();
+        self.measure();
+    }
+
+    /// The phone alone shows what isn't a game.
+    fn clear_monitor(&self) {
+        if self.state.has_monitor {
+            self.screen.choose(Target::Monitor);
+            let gl = self.screen.gl();
+            unsafe {
+                gl.clear_color(0.0, 0.0, 0.0, 1.0);
+                gl.clear(glow::COLOR_BUFFER_BIT);
+            }
+            self.screen.swap(Target::Monitor);
+        }
     }
 
     /// Each file is a game, except for the parts that an installer reads next to it.
@@ -297,7 +357,9 @@ impl App {
         // An installer that asks something has nobody who started it.
         let has_program = self.playing.is_some() || self.is_asking();
         self.is_closing &= self.compositor.windows() > 0;
-        let has_picture = self.compositor.windows() > 0 && !self.is_closing;
+        // Wine says that it is updated, while the cover does.
+        let is_ready = !self.is_closing && self.games.setup().is_none();
+        let has_picture = self.compositor.windows() > 0 && is_ready;
         if has_picture && has_program && !self.was_shown {
             self.was_shown = true;
             self.is_in_game = true;
@@ -314,6 +376,9 @@ impl App {
 
     /// The game doesn't get to know how what is held now ends.
     fn let_go(&mut self) {
+        controllers::let_go();
+        self.ui.let_go();
+        self.hold();
         self.release_all();
         for (key, _) in std::mem::take(&mut self.keys) {
             self.compositor.key(key, false);
@@ -362,15 +427,87 @@ impl App {
         true
     }
 
+    /// Follows the buttons on the screen.
+    fn hold(&mut self) {
+        let is_captured = self.compositor.wants_capture();
+        let time = self.started.elapsed().as_millis() as u64;
+        let held = match self.is_in_game {
+            true => self.ui.held(time, is_captured),
+            false => Default::default(),
+        };
+        self.repeats = held.repeats;
+        self.aim(held.aim, is_captured);
+        let before = std::mem::replace(&mut self.held, held.keys);
+        for code in before.difference(&self.held.clone()) {
+            match *code >= pad::LEFT {
+                true => self.releases.push((Instant::now() + TAP, Release::Button(*code))),
+                false => {
+                    self.release_key(*code);
+                }
+            }
+        }
+        for code in self.held.clone().difference(&before) {
+            match *code >= pad::LEFT {
+                true => {
+                    self.release_all();
+                    self.compositor.button(*code, true);
+                }
+                false => self.press_key(*code),
+            }
+        }
+        if self.ui.take_press() {
+            if let Err(error) = system::tick(&self.app) {
+                log::error!("{error:?}");
+            }
+        }
+    }
+
+    /// Moves the mouse around the middle of the game, or like a real one where the game captured it.
+    fn aim(&mut self, aim: Option<(f32, f32)>, is_captured: bool) {
+        let Some((x, y)) = aim else {
+            self.aimed = None;
+            return;
+        };
+        let (width, height) = self.game_size();
+        let (width, height) = (width as f32, height as f32);
+        let time = self.aimed.replace(Instant::now()).map_or(0.0, |it| it.elapsed().as_secs_f32());
+        if is_captured {
+            // Slow near the middle, to be exact.
+            let speed = height * 1.2 * x.hypot(y) * time;
+            self.compositor.move_by(x * speed, y * speed);
+        } else {
+            let far = height.min(width) * 0.35;
+            self.compositor.mouse(width / 2.0 + x * far, height / 2.0 + y * far);
+        }
+    }
+
     fn leave(&mut self) {
         self.let_go();
-        self.is_in_game = false;
+        if std::mem::take(&mut self.is_in_game) {
+            self.clear_monitor();
+        }
         self.changed = true;
         self.show_keyboard(false);
     }
 
+    /// Whether the game gets the keys, the mouse and the controllers.
+    fn hears(&self) -> bool {
+        self.is_in_game && !self.ui.is_open()
+    }
+
+    /// The game waits while the user changes its buttons.
+    fn pause(&mut self) {
+        let wanted = self.is_in_game && self.ui.is_editing();
+        if std::mem::replace(&mut self.is_paused, wanted) != wanted {
+            if let Some(play) = &self.playing {
+                play.pause(wanted);
+            }
+        }
+    }
+
     fn capture(&mut self) {
-        let wanted = self.is_in_game && self.compositor.wants_capture() && !self.ui.is_open();
+        // Where a mouse is on the phone says nothing about the game on a monitor.
+        let wanted = self.hears() && (self.compositor.wants_capture() || self.state.has_monitor);
         if std::mem::replace(&mut self.has_capture, wanted) != wanted {
             if let Err(error) = system::capture(&self.app, wanted) {
                 log::error!("{error:?}");
@@ -402,15 +539,27 @@ impl App {
                 self.pictures = (0, Instant::now());
             }
         }
-        let actions = if self.is_in_game {
+        if self.is_in_game && self.state.has_monitor {
+            self.screen.choose(Target::Monitor);
             self.compositor.draw();
+            self.screen.swap(Target::Monitor);
+            if !is_due {
+                self.frame_done();
+                return;
+            }
+        }
+        self.screen.choose(Target::Phone);
+        let actions = if self.is_in_game {
+            if !self.state.has_monitor {
+                self.compositor.draw();
+            }
             self.ui.game_bar(&self.state)
         } else {
             let games = self.cards();
             let setup = *self.games.setup();
             self.ui.library(&LibraryState { view: self.state.view, games, setup })
         };
-        self.screen.swap();
+        self.screen.swap(Target::Phone);
         self.frame_done();
         self.due = Instant::now() + self.ui.repaint_after().unwrap_or(IDLE);
         for action in actions {
@@ -509,6 +658,12 @@ impl App {
                 self.state.fill = fill;
                 self.compositor.set_fill(fill);
             }
+            Action::Buttons(layout, shown) => {
+                self.let_go();
+                if let Some(id) = self.playing.as_ref().map(|it| it.id) {
+                    self.games.change(id, |it| (it.buttons, it.shows_buttons) = (layout, shown));
+                }
+            }
             Action::Library => self.leave(),
         }
     }
@@ -526,6 +681,7 @@ impl App {
         }
         self.problems.remove(&id);
         self.compositor.set_wide(!game.options.flat);
+        self.ui.set_buttons(game.buttons.clone(), game.shows_buttons);
         self.playing = Some(self.games.play(game));
     }
 
@@ -555,6 +711,18 @@ impl App {
                     return InputStatus::Unhandled;
                 }
                 self.changed = true;
+                // No game needs this one, and nothing else of a controller opens the bar.
+                if key == Keycode::ButtonMode && self.is_in_game {
+                    if pressed && !self.ui.back() {
+                        self.ui.show_bar();
+                    }
+                    return InputStatus::Handled;
+                }
+                // Android may ask for the way back with the same button.
+                if self.hears() && controllers::on_key(event.device_id(), key, pressed) {
+                    self.ui.hide_buttons();
+                    return InputStatus::Handled;
+                }
                 if key == Keycode::Back {
                     // Android leaves the app at the end of a press that it got as a whole.
                     if !pressed {
@@ -579,14 +747,26 @@ impl App {
                     return InputStatus::Handled;
                 }
                 match code {
-                    Some(code) if pressed && self.is_in_game => self.press_key(code),
+                    Some(code) if pressed && self.is_in_game => {
+                        // The keyboard of Android is on the screen as well.
+                        if event.device_id() >= 0 {
+                            self.ui.hide_buttons();
+                        }
+                        self.press_key(code);
+                    }
                     _ => return InputStatus::Unhandled,
                 }
             }
             InputEvent::MotionEvent(event) => match event.source() {
                 Source::Mouse | Source::MouseRelative => self.mouse(event),
                 it if it.is_pointer_class() => self.touch(event),
-                // Android makes arrow keys of joysticks.
+                Source::Joystick if self.hears() => {
+                    let pointer = event.pointer_at_index(0);
+                    controllers::on_motion(event.device_id(), |it| pointer.axis_value(it));
+                    self.ui.hide_buttons();
+                    self.changed = true;
+                }
+                // Android makes arrow keys of them.
                 _ => return InputStatus::Unhandled,
             },
             _ => return InputStatus::Unhandled,
@@ -642,7 +822,7 @@ impl App {
             let (id, x, y) = (pointer.pointer_id(), pointer.x(), pointer.y());
             if self.ui.touch(phase, id, x, y) || !self.is_in_game {
                 self.changed = true;
-            } else if self.state.pointer == PointerMode::Mouse {
+            } else if self.state.pointer == PointerMode::Mouse || self.state.has_monitor {
                 if theirs == Phase::Down {
                     self.release_all();
                 }

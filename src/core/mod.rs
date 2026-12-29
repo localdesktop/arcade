@@ -1,3 +1,4 @@
+pub mod pad;
 pub mod pe;
 pub mod processor;
 pub mod runtime;

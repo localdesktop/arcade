@@ -99,6 +99,16 @@ pub fn open(app: &AndroidApp, address: &str) -> Result<File> {
     })
 }
 
+/// Tells the game controllers and displays that come and go to `controllers` and `monitor`.
+pub fn watch(app: &AndroidApp) -> Result<()> {
+    with_java(app, |env, activity| Ok(env.call_method(activity, "watch", "()V", &[])?.v()?))
+}
+
+/// A button on the screen was pressed.
+pub fn tick(app: &AndroidApp) -> Result<()> {
+    with_java(app, |env, activity| Ok(env.call_method(activity, "tick", "()V", &[])?.v()?))
+}
+
 fn switch(app: &AndroidApp, what: &str, on: bool) -> Result<()> {
     with_java(app, |env, activity| {
         env.call_method(activity, what, "(Z)V", &[JValue::Bool(on as u8)])?;

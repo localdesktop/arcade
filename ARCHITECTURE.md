@@ -21,8 +21,10 @@ app (Rust, NativeActivity)                     inside PRoot, a small Debian
 | `src/android/compositor/` | The Wayland server for Wine: one game, fitted to the screen |
 | `src/android/library/` | The screen with the games, and the bar in a game, in egui |
 | `src/android/sound/` | Plays the mixer's sound with AAudio |
-| `src/android/screen.rs` | EGL: the context and the surface of the window |
+| `src/android/screen.rs`, `monitor.rs` | EGL: the context, the surface of the window, and that of an external display |
 | `src/android/keys.rs`, `trackpad.rs` | Android's keys as Linux's, and fingers that move the mouse |
+| `src/core/pad.rs`, `src/android/library/pad.rs` | The buttons and sticks over a game: what fingers press, and how they look and are changed |
+| `src/android/controllers.rs`, `proot/src/ext/controller.rs` | Controllers. For Wine each is an Xbox 360 pad in `/dev/input` |
 | `src/android/system.rs`, `java/` | What only Java can ask of Android: files that are chosen, opened or shared, the keyboard, the mouse, insets. `cargo apk dex` rebuilds the committed `dex/` |
 | `src/bin/pack.rs` | Runs before each build: puts Linux, Wine and the games together from the packages in `linux.lock` and `games/lock`, if one of them changed. `pack lock` pins the packages |
 | `games/` | The games in the app, and our settings for them |
@@ -43,6 +45,9 @@ Everything on the screen is drawn by the main thread with one GLES context. Inst
 - **A game that hides the mouse gets it locked,** and Wine then ignores where the pointer is. Only when it comes back to the window does Wine look, so each touch lets it leave and come back (`follow` in `seat.rs`).
 - **Old games look at the mouse once per picture.** A tap shorter than that would be missed, so the end of each is held back (`TAP` in `mod.rs`).
 - **Wine writes paths in shortcuts in code page 1252**, with a `?` for all other letters.
+
+- **Controllers are folders.** `controllers/eventN` is `/dev/input/eventN` in there, and `.eventN` one that isn't connected. PRoot makes a FIFO in it for each program that opens it. Wine finds them with inotify only while `DisableUdevd` is set in its registry, which the setup does.
+- **While the buttons are changed, all programs of the game are stopped** with `SIGSTOP` (`Play::pause`), so nothing may wait for them.
 
 ## For developers
 

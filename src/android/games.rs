@@ -21,6 +21,7 @@ use super::{
     linux::{Driver, Linux, Options},
 };
 use crate::core::{
+    pad::Layout,
     pe::{self, Kind},
     runtime,
     shortcut::{self, Shortcut},
@@ -48,6 +49,9 @@ pub struct Game {
     pub entries: Vec<Entry>,
     /// What was picked, until it is installed.
     pub source: String,
+    /// What the user put over it to press keys, and whether that is shown.
+    pub buttons: Option<Layout>,
+    pub shows_buttons: bool,
     #[serde(skip)]
     pub work: Work,
 }
@@ -415,7 +419,12 @@ impl Games {
         *self.setup() = Some(Setup { step: 1, part: None, left: Some(STARTED) });
         // It doesn't look for new files by itself while its own version is the same.
         let boot = if is_new { "wine wineboot.exe -i" } else { "wine wineboot.exe -u" };
-        let status = self.linux.command(boot, &[], &Options::default(), Driver::Hidden).status()?;
+        // Without udev's own news, Wine watches `/dev/input` for controllers that come later.
+        let boot = format!(
+            "{boot} && wine reg.exe add 'HKLM\\System\\CurrentControlSet\\Services\\winebus' \
+             /v DisableUdevd /t REG_DWORD /d 1 /f >/dev/null"
+        );
+        let status = self.linux.command(&boot, &[], &Options::default(), Driver::Hidden).status()?;
         ensure!(status.success() && self.linux.drive_c().is_dir(), "Wine doesn't start ({status}).");
         self.linux.share_libraries()?;
         log::info!("set up in {:.0?}", started.elapsed());
@@ -615,6 +624,20 @@ impl Play {
         let status = child.wait()?;
         let before = std::mem::replace(&mut *self.process(), Process::Stopped);
         Ok((before != Process::Stopped).then_some(status))
+    }
+
+    /// Stops all of its programs where they are, or lets them go on.
+    pub fn pause(&self, paused: bool) {
+        let Process::Running(id) = *self.process() else { return };
+        let signal = if paused { libc::SIGSTOP } else { libc::SIGCONT };
+        // Wine's are in other groups, but PRoot follows them all.
+        let ours = format!("\nTracerPid:\t{id}\n");
+        for process in fs::read_dir("/proc").into_iter().flatten().flatten() {
+            let Some(number) = process.file_name().to_str().and_then(|it| it.parse().ok()) else { continue };
+            if fs::read_to_string(process.path().join("status")).is_ok_and(|it| it.contains(&ours)) {
+                unsafe { libc::kill(number, signal) };
+            }
+        }
     }
 
     /// Gives the game the time to end by itself, once it was asked to.

@@ -6,6 +6,7 @@ use egui::{emath::easing, pos2, vec2, Id, Pos2, Rect, Sense, Stroke, StrokeKind,
 
 use super::{
     icons::Icon,
+    pad::Buttons,
     theme,
     widgets::{self, Look},
     Action, GameState, PointerMode,
@@ -23,7 +24,6 @@ const PADDING: f32 = 6.0;
 const BETWEEN: f32 = 4.0;
 /// Around the line above the way back.
 const SPLIT: f32 = 13.0;
-const BUTTONS: f32 = 5.0;
 
 pub struct Bar {
     open: bool,
@@ -32,6 +32,8 @@ pub struct Bar {
     until: Option<f64>,
     /// When it is all there.
     rect: Rect,
+    /// How large its buttons are.
+    side: f32,
     right: f32,
     /// The fingers that don't touch the game, and where those began that may be a swipe.
     ours: HashSet<i32>,
@@ -54,6 +56,7 @@ impl Bar {
             part: 0.0,
             until: None,
             rect: Rect::NOTHING,
+            side: BUTTON,
             right: f32::INFINITY,
             ours: HashSet::new(),
             swipe: None,
@@ -133,21 +136,27 @@ impl Bar {
         ours
     }
 
-    pub fn place(&mut self, state: &GameState) {
+    pub fn place(&mut self, state: &GameState, pad: &Buttons) {
         let (view, scale) = (&state.view, state.view.scale.max(0.1));
         let [width, height] = view.size.map(|it| it as f32 / scale);
         let (top, bottom) = (view.insets.top / scale, height - view.insets.bottom / scale);
-        let size = vec2(
-            BUTTON + 2.0 * PADDING,
-            BUTTONS * BUTTON + 3.0 * BETWEEN + SPLIT + 2.0 * PADDING,
-        );
+        let count = buttons(state, pad).len() as f32;
+        let around = (count - 2.0) * BETWEEN + SPLIT + 2.0 * PADDING;
+        self.side = ((bottom - top - 12.0 - around) / count).min(BUTTON);
+        let size = vec2(BUTTON + 2.0 * PADDING, count * self.side + around);
         let right = width - view.insets.right / scale - 10.0;
         let center = pos2(right - size.x / 2.0, (top + bottom) / 2.0);
         self.rect = Rect::from_center_size(center, size);
         self.right = width;
     }
 
-    pub fn show(&mut self, ui: &mut Ui, state: &GameState, actions: &mut Vec<Action>) {
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        state: &GameState,
+        pad: &mut Buttons,
+        actions: &mut Vec<Action>,
+    ) {
         let ctx = ui.ctx().clone();
         let (now, step) = ctx.input(|it| (it.time, it.stable_dt.min(0.05) / ANIMATION));
         if !self.ours.is_empty() || self.has_mouse {
@@ -179,36 +188,8 @@ impl Bar {
         let ground = theme::PANEL.gamma_multiply(0.94);
         painter.rect(rect, corner, ground, edge, StrokeKind::Outside);
 
-        let keyboard = match state.keyboard {
-            true => Look::Chosen,
-            false => Look::Bare,
-        };
-        let (pointer, pointer_name, other) = match state.pointer {
-            PointerMode::Touch => (Icon::Finger, "Touch. Change to mouse", PointerMode::Mouse),
-            PointerMode::Mouse => (Icon::Mouse, "Mouse. Change to touch", PointerMode::Touch),
-        };
-        let (sound, sound_name) = match state.sound {
-            true => (Icon::Sound, "Sound off"),
-            false => (Icon::Muted, "Sound on"),
-        };
-        let (fill, fill_name) = match state.fill {
-            true => (Icon::Fill, "Fit to the screen"),
-            false => (Icon::Fit, "Fill the screen"),
-        };
-        let buttons = [
-            (
-                Icon::Keyboard,
-                "Keyboard",
-                keyboard,
-                Action::Keyboard(!state.keyboard),
-            ),
-            (pointer, pointer_name, Look::Bare, Action::Pointer(other)),
-            (sound, sound_name, Look::Bare, Action::Sound(!state.sound)),
-            (fill, fill_name, Look::Bare, Action::Fill(!state.fill)),
-            (Icon::Library, "Library", Look::Bare, Action::Library),
-        ];
         let mut top = rect.top() + PADDING;
-        for (index, (icon, name, look, action)) in buttons.into_iter().enumerate() {
+        for (icon, name, look, action) in buttons(state, pad) {
             if icon == Icon::Library {
                 let y = top - BETWEEN + SPLIT / 2.0;
                 let across = rect.shrink2(vec2(16.0, 0.0)).x_range();
@@ -216,16 +197,53 @@ impl Bar {
                 top += SPLIT - BETWEEN;
             }
             let at = pos2(rect.left() + PADDING, top);
-            top += BUTTON + BETWEEN;
-            let button = Rect::from_min_size(at, vec2(BUTTON, BUTTON));
-            let response = widgets::icon_button(ui, index, button, icon, name, look);
+            top += self.side + BETWEEN;
+            let button = Rect::from_min_size(at, vec2(BUTTON, self.side));
+            let response = widgets::icon_button(ui, icon as usize, button, icon, name, look);
             if response.clicked() {
-                if matches!(action, Action::Keyboard(_) | Action::Library) {
+                if !matches!(action, Some(Action::Pointer(_) | Action::Sound(_) | Action::Fill(_))) {
                     self.open = false;
                 }
                 self.until = None;
-                actions.push(action);
+                match action {
+                    Some(action) => actions.push(action),
+                    None if icon == Icon::Pencil => pad.edit(),
+                    None => pad.show_all(!pad.is_shown()),
+                }
             }
         }
     }
+}
+
+/// From top to bottom. Those without an action are about the buttons over the game.
+fn buttons(state: &GameState, pad: &Buttons) -> Vec<(Icon, &'static str, Look, Option<Action>)> {
+    let look = |chosen| if chosen { Look::Chosen } else { Look::Bare };
+    let (pointer, pointer_name, other) = match state.pointer {
+        PointerMode::Touch => (Icon::Finger, "Touch. Change to mouse", PointerMode::Mouse),
+        PointerMode::Mouse => (Icon::Mouse, "Mouse. Change to touch", PointerMode::Touch),
+    };
+    let (sound, sound_name) = match state.sound {
+        true => (Icon::Sound, "Sound off"),
+        false => (Icon::Muted, "Sound on"),
+    };
+    let (fill, fill_name) = match state.fill {
+        true => (Icon::Fill, "Fit to the screen"),
+        false => (Icon::Fit, "Fill the screen"),
+    };
+    let mut buttons = vec![(Icon::Gamepad, "Buttons", look(pad.is_shown()), None)];
+    if pad.is_shown() {
+        buttons.push((Icon::Pencil, "Change the buttons", Look::Bare, None));
+    }
+    let keyboard = Action::Keyboard(!state.keyboard);
+    buttons.push((Icon::Keyboard, "Keyboard", look(state.keyboard), Some(keyboard)));
+    if !state.has_monitor {
+        buttons.push((pointer, pointer_name, Look::Bare, Some(Action::Pointer(other))));
+    }
+    let others = [
+        (sound, sound_name, Look::Bare, Action::Sound(!state.sound)),
+        (fill, fill_name, Look::Bare, Action::Fill(!state.fill)),
+        (Icon::Library, "Library", Look::Bare, Action::Library),
+    ];
+    buttons.extend(others.map(|it| (it.0, it.1, it.2, Some(it.3))));
+    buttons
 }

@@ -6,6 +6,7 @@
 mod bar;
 mod covers;
 mod icons;
+mod pad;
 mod setup;
 mod sheets;
 mod theme;
@@ -20,8 +21,8 @@ use std::{
 use android_activity::input::Keycode;
 use anyhow::{anyhow, Result};
 use egui::{
-    pos2, vec2, Context, Event, Key, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton,
-    Pos2, RawInput, Rect, TouchDeviceId, TouchId, ViewportId, ViewportInfo,
+    pos2, vec2, ClippedPrimitive, Context, Event, Key, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton,
+    Pos2, RawInput, Rect, TexturesDelta, TouchDeviceId, TouchId, ViewportId, ViewportInfo,
 };
 use egui_glow::{
     glow::{self, HasContext},
@@ -30,6 +31,8 @@ use egui_glow::{
 
 pub use covers::Picture;
 pub use egui::TouchPhase;
+
+use crate::core::pad::{Held, Layout};
 
 /// What the caller calls a game. It has to stay the same.
 pub type GameId = Arc<str>;
@@ -148,6 +151,8 @@ pub struct GameState {
     pub sound: bool,
     /// The picture is stretched to the whole screen.
     pub fill: bool,
+    /// The game is on an external display, and this screen is a touchpad.
+    pub has_monitor: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -175,6 +180,8 @@ pub enum Action {
     Pointer(PointerMode),
     Sound(bool),
     Fill(bool),
+    /// Keep the buttons over this game, and whether they are shown.
+    Buttons(Option<Layout>, bool),
     /// Leave the game, which may go on.
     Library,
 }
@@ -183,8 +190,10 @@ pub struct Ui {
     canvas: Canvas,
     wall: wall::Wall,
     bar: bar::Bar,
-    /// Whether the last frame was over a game.
+    buttons: pad::Buttons,
+    /// Whether the last frame was over a game, and whether that is elsewhere.
     in_game: bool,
+    has_monitor: bool,
 }
 
 /// egui, and what it draws with.
@@ -199,6 +208,8 @@ struct Canvas {
     mouse_buttons: u32,
     scale: f32,
     wait: Option<Duration>,
+    /// The last picture, for as long as it stays the same.
+    shapes: Vec<ClippedPrimitive>,
 }
 
 impl Ui {
@@ -218,22 +229,25 @@ impl Ui {
                 mouse_buttons: 0,
                 scale: 1.0,
                 wait: Some(Duration::ZERO),
+                shapes: Vec::new(),
             },
             wall: Default::default(),
             bar: bar::Bar::new(),
+            buttons: pad::Buttons::new(None, false),
             in_game: false,
+            has_monitor: false,
         })
     }
 
     /// Returns whether it is for us. Otherwise it is for the game.
     pub fn touch(&mut self, phase: TouchPhase, id: i32, x: f32, y: f32) -> bool {
         let at = pos2(x, y) / self.canvas.scale;
-        let owner = match self.in_game {
+        let owner = match self.is_in_game() {
             true => self.bar.touch(phase, id, at),
             false => bar::Owner::Bar,
         };
         match owner {
-            bar::Owner::Game => return false,
+            bar::Owner::Game => return self.buttons.touch(phase, id, at),
             bar::Owner::Edge => {}
             bar::Owner::Bar => self.canvas.touch(phase, id, at),
         }
@@ -247,7 +261,7 @@ impl Ui {
     pub fn mouse(&mut self, x: f32, y: f32, buttons: u32, wheel: (f32, f32)) -> bool {
         let at = pos2(x, y) / self.canvas.scale;
         let pressed = buttons & !self.canvas.mouse_buttons != 0;
-        if self.in_game && !self.bar.mouse(at, pressed, buttons != 0) {
+        if self.is_in_game() && !self.bar.mouse(at, pressed, buttons != 0) {
             self.canvas.mouse_buttons = buttons;
             return false;
         }
@@ -258,7 +272,7 @@ impl Ui {
 
     /// The arrow keys and Enter of keyboards, remotes and controllers. Returns whether it is for us.
     pub fn key(&mut self, code: Keycode, pressed: bool) -> bool {
-        if self.in_game && !self.bar.is_open() {
+        if self.is_in_game() && !self.bar.is_open() {
             return false;
         }
         let key = match code {
@@ -279,7 +293,7 @@ impl Ui {
             }
             _ => return false,
         };
-        if self.in_game {
+        if self.is_in_game() {
             // It stays for longer.
             self.bar.open();
         }
@@ -298,7 +312,7 @@ impl Ui {
     /// Close what is open. Returns whether something was.
     pub fn back(&mut self) -> bool {
         let closed = if self.in_game {
-            self.bar.close()
+            self.buttons.back() || self.bar.close()
         } else {
             self.wall.back()
         };
@@ -308,12 +322,47 @@ impl Ui {
         closed
     }
 
-    /// Slide the bar in, as a swipe from the edge does. Android may keep that swipe for itself.
-    /// Whether the bar is over the game.
-    pub fn is_open(&self) -> bool {
-        self.bar.is_open()
+    /// Whether what is touched belongs to the game, or to the bar.
+    fn is_in_game(&self) -> bool {
+        self.in_game && !self.buttons.is_editing()
     }
 
+    /// Whether something of ours is over the game, which then doesn't get the mouse for itself.
+    pub fn is_open(&self) -> bool {
+        self.bar.is_open() || self.buttons.is_editing()
+    }
+
+    /// The buttons that the user made for the game that comes, and whether they are shown.
+    pub fn set_buttons(&mut self, layout: Option<Layout>, shown: bool) {
+        self.buttons = pad::Buttons::new(layout, shown);
+    }
+
+    /// The user changes the buttons, and the game has to wait.
+    pub fn is_editing(&self) -> bool {
+        self.buttons.is_editing()
+    }
+
+    /// What they hold at a time in milliseconds.
+    pub fn held(&self, time: u64, is_captured: bool) -> Held {
+        self.buttons.held(time, is_captured)
+    }
+
+    /// Whether one was pressed since the last time.
+    pub fn take_press(&mut self) -> bool {
+        std::mem::take(&mut self.buttons.pressed)
+    }
+
+    /// Nothing on the screen is held any more.
+    pub fn let_go(&mut self) {
+        self.buttons.let_go();
+    }
+
+    /// A real keyboard or controller is used. They come back when the screen is touched.
+    pub fn hide_buttons(&mut self) {
+        self.buttons.go_away();
+    }
+
+    /// Slide the bar in, as a swipe from the edge does. Android may keep that swipe for itself.
     pub fn show_bar(&mut self) {
         self.bar.open();
         self.canvas.wait = Some(Duration::ZERO);
@@ -334,25 +383,44 @@ impl Ui {
         actions
     }
 
-    /// Draw the bar over the game that is already there. While it is hidden this does nothing.
+    /// Draw the bar and the buttons over the game that is already there.
     pub fn game_bar(&mut self, state: &GameState) -> Vec<Action> {
         if !std::mem::replace(&mut self.in_game, true) {
             self.canvas.let_go();
             self.wall.enter_game();
         }
         self.canvas.scale = state.view.scale.max(0.1);
-        self.bar.place(state);
+        self.bar.place(state, &self.buttons);
+        if std::mem::replace(&mut self.has_monitor, state.has_monitor) != state.has_monitor {
+            self.canvas.wait = Some(Duration::ZERO);
+        }
+        self.buttons.place(&state.view);
         let mut actions = Vec::new();
-        if !self.bar.is_visible() && !self.wall.has_curtain() {
+        let is_covered = self.bar.is_visible() || self.wall.has_curtain();
+        if !is_covered && !self.buttons.is_visible() && !state.has_monitor {
             self.canvas.let_go();
             self.canvas.wait = None;
             return actions;
         }
-        let (wall, bar) = (&mut self.wall, &mut self.bar);
+        if self.canvas.wait.is_none() && !self.buttons.changed {
+            self.canvas.paint(&state.view, &mut TexturesDelta::default());
+            return actions;
+        }
+        let (wall, bar, buttons) = (&mut self.wall, &mut self.bar, &mut self.buttons);
         self.canvas.frame(&state.view, |ui| {
+            if state.has_monitor {
+                touchpad(ui);
+            }
+            buttons.show(ui);
             wall.curtain(ui);
-            bar.show(ui, state, &mut actions);
+            bar.show(ui, state, buttons, &mut actions);
         });
+        if self.buttons.changed {
+            self.canvas.wait = Some(Duration::ZERO);
+        }
+        if let Some((layout, shown)) = self.buttons.take_change() {
+            actions.push(Action::Buttons(layout, shown));
+        }
         actions
     }
 
@@ -360,6 +428,18 @@ impl Ui {
     pub fn repaint_after(&self) -> Option<Duration> {
         self.canvas.wait
     }
+}
+
+/// Instead of the game, which is on an external display.
+fn touchpad(ui: &egui::Ui) {
+    let (screen, painter) = (ui.ctx().viewport_rect(), ui.painter());
+    painter.rect_filled(screen, 0.0, theme::PAPER);
+    let middle = screen.center();
+    let calm = theme::MUTED.gamma_multiply(0.6);
+    icons::paint(painter, icons::Icon::Computer, middle - vec2(0.0, 26.0), 40.0, calm);
+    let align = egui::Align2::CENTER_CENTER;
+    let text = "Slide here to move the mouse, tap to click";
+    painter.text(middle + vec2(0.0, 16.0), align, text, theme::font(), calm);
 }
 
 impl Drop for Ui {
@@ -461,6 +541,14 @@ impl Canvas {
         }
     }
 
+    fn paint(&mut self, view: &View, textures: &mut TexturesDelta) {
+        let (size, scale) = (view.size, view.scale.max(0.1));
+        self.painter
+            .paint_and_update_textures(size, scale, &self.shapes, textures);
+        // egui leaves it on, and nobody else expects that.
+        unsafe { self.painter.gl().disable(glow::SCISSOR_TEST) };
+    }
+
     fn frame(&mut self, view: &View, add: impl FnMut(&mut egui::Ui)) {
         let scale = view.scale.max(0.1);
         self.scale = scale;
@@ -479,15 +567,8 @@ impl Canvas {
             ..Default::default()
         };
         let mut output = self.ctx.run_ui(input, add);
-        let shapes = self.ctx.tessellate(output.shapes, output.pixels_per_point);
-        self.painter.paint_and_update_textures(
-            view.size,
-            output.pixels_per_point,
-            &shapes,
-            &mut output.textures_delta,
-        );
-        // egui leaves it on, and nobody else expects that.
-        unsafe { self.painter.gl().disable(glow::SCISSOR_TEST) };
+        self.shapes = self.ctx.tessellate(output.shapes, output.pixels_per_point);
+        self.paint(view, &mut output.textures_delta);
         let delay = output.viewport_output.get(&ViewportId::ROOT);
         let delay = delay.map_or(Duration::MAX, |it| it.repaint_delay);
         self.wait = match self.events.is_empty() {

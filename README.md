@@ -13,6 +13,8 @@ Tap **+** and choose a game, or open or share its file in another app. It gets a
 
 When it isn't clear which program is the game, the cover has a **?**. Tap it to choose. To choose another one later, hold the cover and tap the folder.
 
+Games that need keys get buttons and sticks on the screen, which you arrange for each game. Controllers, mice, keyboards and monitors work as well.
+
 Under it is [Wine](https://www.winehq.org) for arm64 ([Hangover](https://github.com/AndreRH/hangover)), which translates only the game's own x86 code. The rest is Rust: running Linux without root, the display server for Wine, its sound, and the library.
 
 - Android 8 or newer, on arm64.
@@ -23,7 +25,6 @@ Under it is [Wine](https://www.winehq.org) for arm64 ([Hangover](https://github.
 
 - Music and movies that a game plays through DirectShow (MP3, AVI, MPEG), as that needs GStreamer. Games that bring their own player are not affected.
 - Text of games for other code pages than the Western one, such as the Japanese original of Cave Story.
-- Controllers.
 - Games that look for their disc while they run, archives with a password or in several parts, and old `.rar` files that are "solid".
 
 ## Games

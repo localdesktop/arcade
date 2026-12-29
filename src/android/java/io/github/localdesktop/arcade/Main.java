@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.DisplayCutout;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -113,6 +114,30 @@ public class Main extends NativeActivity {
                 } else {
                     view.releasePointerCapture();
                 }
+            }
+        });
+    }
+
+    /** Rust gets to know what is connected once it is ready for that. */
+    void watch() {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                // The activity loaded it, but not for the methods of these classes.
+                System.loadLibrary("localarcade");
+                Controllers.watch(Main.this);
+                Monitor.watch(Main.this);
+            }
+        });
+    }
+
+    /** A short buzz, if the user has them on. */
+    void tick() {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                getWindow().getDecorView()
+                        .performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             }
         });
     }

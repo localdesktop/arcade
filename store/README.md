@@ -25,7 +25,9 @@ What the Play Console asks for, in its order. The pictures are next to this file
 > Tap + and choose the game: its installer, its folder as a ZIP file, or the image of its disc. Local Arcade installs it and finds the program that starts it. Then the game is a cover in your library, one tap away.
 >
 > • Opens EXE, MSI, ZIP, RAR, 7Z and ISO files
-> • Play by touch, with the screen as a trackpad, or with a real mouse and keyboard
+> • Play by touch, or put buttons and sticks over the game, your own for each game
+> • Works with controllers, mice and keyboards
+> • Shows the game on a monitor or TV, with your phone as the controls
 > • Works offline. No account, no ads, no tracking
 > • Free and open source
 >

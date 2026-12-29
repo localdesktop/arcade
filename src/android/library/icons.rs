@@ -34,6 +34,22 @@ pub enum Icon {
     Computer,
     Package,
     Hourglass,
+    Pencil,
+    Undo,
+    Eye,
+    Check,
+    Minus,
+    Smile,
+    Lock,
+    Bolt,
+    Aim,
+    Up,
+    Dash,
+    Menu,
+    LeftClick,
+    RightClick,
+    Wheel,
+    None,
 }
 
 enum Part {
@@ -60,6 +76,8 @@ impl Icon {
             (7.5, 9.5),
         ]);
         const SCREEN: Part = Frame(2.5, 5.0, 19.0, 14.0, 2.5);
+        const MOUSE: Part = Frame(6.5, 3.0, 11.0, 18.0, 5.5);
+        const BUTTONS: Part = Line(&[(6.5, 10.5), (17.5, 10.5)]);
         match self {
             Icon::Play => &[Solid(&[(8.5, 6.0), (18.5, 12.0), (8.5, 18.0)])],
             Icon::Stop => &[Frame(6.0, 6.0, 12.0, 12.0, 2.5)],
@@ -119,7 +137,7 @@ impl Icon {
                 Arc(11.5, 7.6, 5.6, 170.0, 370.0),
             ],
             Icon::Mouse => &[
-                Frame(6.5, 3.0, 11.0, 18.0, 5.5),
+                MOUSE,
                 Line(&[(12.0, 7.0), (12.0, 10.0)]),
             ],
             Icon::Sound => &[
@@ -188,6 +206,75 @@ impl Icon {
                 Line(&[(5.0, 8.5), (5.0, 20.0), (19.0, 20.0), (19.0, 8.5)]),
                 Line(&[(10.0, 12.5), (14.0, 12.5)]),
             ],
+            Icon::Pencil => &[
+                Loop(&[(4.0, 20.0), (5.0, 15.5), (16.0, 4.5), (19.5, 8.0), (8.5, 19.0)]),
+                Line(&[(13.2, 7.3), (16.7, 10.8)]),
+            ],
+            Icon::Undo => &[
+                Line(&[(8.5, 4.5), (4.0, 9.0), (8.5, 13.5)]),
+                Line(&[(4.0, 9.0), (14.5, 9.0)]),
+                Arc(14.5, 14.0, 5.0, -90.0, 90.0),
+                Line(&[(14.5, 19.0), (9.0, 19.0)]),
+            ],
+            Icon::Eye => &[
+                Arc(12.0, 18.5, 11.5, 214.0, 326.0),
+                Arc(12.0, 5.5, 11.5, 34.0, 146.0),
+                Arc(12.0, 12.0, 2.6, 0.0, 360.0),
+            ],
+            Icon::Check => &[Line(&[(5.0, 12.5), (10.0, 17.5), (19.0, 7.0)])],
+            Icon::Minus => &[Line(&[(4.5, 12.0), (19.5, 12.0)])],
+            Icon::Smile => &[
+                Arc(12.0, 12.0, 9.0, 0.0, 360.0),
+                Arc(12.0, 12.0, 4.8, 20.0, 160.0),
+                Dot(9.0, 9.5),
+                Dot(15.0, 9.5),
+            ],
+            Icon::Lock => &[
+                Frame(5.0, 10.5, 14.0, 10.0, 2.5),
+                Line(&[(8.2, 10.5), (8.2, 7.5)]),
+                Arc(12.0, 7.5, 3.8, 180.0, 360.0),
+                Line(&[(15.8, 7.5), (15.8, 10.5)]),
+            ],
+            Icon::Bolt => &[Loop(&[
+                (13.5, 3.0),
+                (5.5, 13.5),
+                (11.5, 13.5),
+                (10.5, 21.0),
+                (18.5, 10.5),
+                (12.5, 10.5),
+            ])],
+            Icon::Aim => &[
+                Arc(12.0, 12.0, 6.5, 0.0, 360.0),
+                Line(&[(12.0, 2.5), (12.0, 7.5)]),
+                Line(&[(12.0, 16.5), (12.0, 21.5)]),
+                Line(&[(2.5, 12.0), (7.5, 12.0)]),
+                Line(&[(16.5, 12.0), (21.5, 12.0)]),
+            ],
+            Icon::Up => &[
+                Line(&[(12.0, 20.0), (12.0, 4.5)]),
+                Line(&[(5.5, 11.0), (12.0, 4.5), (18.5, 11.0)]),
+            ],
+            Icon::Dash => &[
+                Line(&[(5.0, 5.0), (12.0, 12.0), (5.0, 19.0)]),
+                Line(&[(12.5, 5.0), (19.5, 12.0), (12.5, 19.0)]),
+            ],
+            Icon::Menu => &[
+                Line(&[(4.0, 6.5), (20.0, 6.5)]),
+                Line(&[(4.0, 12.0), (20.0, 12.0)]),
+                Line(&[(4.0, 17.5), (20.0, 17.5)]),
+            ],
+            Icon::LeftClick => &[
+                MOUSE,
+                BUTTONS,
+                Solid(&[(8.0, 8.8), (8.4, 6.6), (10.2, 4.8), (11.4, 4.6), (11.4, 8.8)]),
+            ],
+            Icon::RightClick => &[
+                MOUSE,
+                BUTTONS,
+                Solid(&[(12.6, 8.8), (12.6, 4.6), (13.8, 4.8), (15.6, 6.6), (16.0, 8.8)]),
+            ],
+            Icon::Wheel => &[MOUSE, Frame(10.4, 6.0, 3.2, 5.5, 1.6)],
+            Icon::None => &[],
             Icon::Hourglass => &[
                 Line(&[(6.0, 3.5), (18.0, 3.5)]),
                 Line(&[(6.0, 20.5), (18.0, 20.5)]),
@@ -231,6 +318,8 @@ pub fn frame(rect: egui::Rect, radius: f32) -> Vec<Pos2> {
     let points = corners.map(|(at, turn)| arc(at, radius, turn * TAU, (turn + 0.25) * TAU));
     let mut points = points.concat();
     points.extend(points.first().copied());
+    // Sides without a length have no direction, which the line would need.
+    points.dedup_by(|a, b| a.distance(*b) < 0.01);
     points
 }
 

@@ -7,6 +7,7 @@ use std::{
     process::{Command, Stdio},
 };
 
+use super::controllers;
 use crate::core::processor;
 
 /// Wine keeps Windows here, in the root folder of Linux.
@@ -57,12 +58,15 @@ impl Linux {
             .args(self.processors().map(|it| format!("--bind={}:/proc/cpuinfo", it.display())))
             // The certificates of Android, where Wine looks for them.
             .arg("--bind=/system/etc/security/cacerts:/etc/security/cacerts")
+            .args(controllers::binds(self))
             .args(["--bind=/proc/self/fd:/dev/fd", "-w", "/root", "/usr/bin/env", "-i"])
             .args(["HOME=/root", "USER=root", "LANG=C.UTF-8", "PATH=/usr/bin:/usr/sbin", "TMPDIR=/tmp"])
             .arg(format!("XDG_RUNTIME_DIR=/{RUN}"))
             .arg("WAYLAND_DISPLAY=wayland-0")
             .arg(format!("PULSE_SERVER=unix:/{RUN}/pulse"))
             .arg("LIBGL_ALWAYS_SOFTWARE=1")
+            // Or libudev wants the controllers to be where the kernel has them.
+            .arg("SYSTEMD_DEVICE_VERIFY_SYSFS=0")
             .arg("WINEDEBUG=err+all,fixme-all")
             // Threads of x86 programs count on seeing what others write in the same order. Box64
             // leaves that out, and then Wine's Direct3D reads commands that aren't there yet.

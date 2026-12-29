@@ -1,4 +1,4 @@
-//! The window that Android gives us, and the GPU context that draws to it.
+//! The windows that Android gives us, and the GPU context that draws to them.
 
 use std::{
     ffi::{c_char, c_void, CString},
@@ -52,8 +52,16 @@ pub struct Screen {
     context: Egl,
     /// One pixel, to work without a window.
     spare: Egl,
-    window: Option<(Egl, NativeWindow)>,
+    windows: [Option<(Egl, NativeWindow)>; 2],
     gl: Arc<glow::Context>,
+}
+
+/// Where to draw.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Target {
+    Phone,
+    /// An external display.
+    Monitor,
 }
 
 fn error(what: &str) -> String {
@@ -96,35 +104,29 @@ impl Screen {
                 config,
                 context,
                 spare,
-                window: None,
+                windows: [None, None],
                 gl,
             })
         }
     }
 
-    /// Draw to this window from now on. Call it again when its size changes.
-    pub fn attach(&mut self, window: &NativeWindow) -> Result<()> {
-        self.detach();
+    /// Call it again when the size of the window changes.
+    pub fn attach(&mut self, target: Target, window: &NativeWindow) -> Result<()> {
+        self.detach(target);
         unsafe {
             let native = window.ptr().as_ptr().cast();
             let surface = eglCreateWindowSurface(self.display, self.config, native, [NONE].as_ptr());
             if surface.is_null() {
                 bail!(error("eglCreateWindowSurface"));
             }
-            if eglMakeCurrent(self.display, surface, surface, self.context) == 0 {
-                let error = error("eglMakeCurrent");
-                eglDestroySurface(self.display, surface);
-                bail!(error);
-            }
-            eglSwapInterval(self.display, 1);
-            self.window = Some((surface, window.clone()));
+            self.windows[target as usize] = Some((surface, window.clone()));
         }
         Ok(())
     }
 
     /// Let go of the window, which Android is about to take away. What is on the GPU stays.
-    pub fn detach(&mut self) {
-        if let Some((surface, _window)) = self.window.take() {
+    pub fn detach(&mut self, target: Target) {
+        if let Some((surface, _window)) = self.windows[target as usize].take() {
             unsafe {
                 eglMakeCurrent(self.display, self.spare, self.spare, self.context);
                 eglDestroySurface(self.display, surface);
@@ -132,9 +134,24 @@ impl Screen {
         }
     }
 
+    /// Draw to this window from now on.
+    pub fn choose(&self, target: Target) {
+        let Some((surface, _)) = &self.windows[target as usize] else {
+            return;
+        };
+        unsafe {
+            if eglMakeCurrent(self.display, *surface, *surface, self.context) == 0 {
+                log::error!("{}", error("eglMakeCurrent"));
+            }
+            // Only one of them sets the pace.
+            let waits = target == Target::Monitor || self.windows[1].is_none();
+            eglSwapInterval(self.display, waits.into());
+        }
+    }
+
     /// In pixels. Nothing without a window.
-    pub fn size(&self) -> (u32, u32) {
-        let Some((surface, _)) = &self.window else {
+    pub fn size(&self, target: Target) -> (u32, u32) {
+        let Some((surface, _)) = &self.windows[target as usize] else {
             return (0, 0);
         };
         let get = |what| {
@@ -149,22 +166,21 @@ impl Screen {
         &self.gl
     }
 
-    /// Show what was drawn, and wait for the display. Returns whether it could.
-    pub fn swap(&self) -> bool {
-        let Some((surface, _)) = &self.window else {
-            return false;
+    /// Show what was drawn, and wait for the display.
+    pub fn swap(&self, target: Target) {
+        let Some((surface, _)) = &self.windows[target as usize] else {
+            return;
         };
-        let shown = unsafe { eglSwapBuffers(self.display, *surface) } != 0;
-        if !shown {
+        if unsafe { eglSwapBuffers(self.display, *surface) } == 0 {
             log::error!("{}", error("eglSwapBuffers"));
         }
-        shown
     }
 }
 
 impl Drop for Screen {
     fn drop(&mut self) {
-        self.detach();
+        self.detach(Target::Phone);
+        self.detach(Target::Monitor);
         unsafe {
             eglMakeCurrent(self.display, null_mut(), null_mut(), null_mut());
             eglDestroySurface(self.display, self.spare);
