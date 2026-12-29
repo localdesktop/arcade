@@ -1,0 +1,6 @@
+# The folder of `C:` it is unpacked to and a name, size, sha256, offset, addresses
+Games/1/frozen-bubble.exe 28504032 b24a32d57726d872a76f8a9e26288fc2097b655af524d34c7e68c821c4dec881 0 https://github.com/dchau360/frozen-bubble-sdl3/releases/download/v2.4.177/frozen-bubble-windows-setup.exe
+Games/2/lbreakouthd.zip 11533676 c684ee87fbad1206bf23e2437e4d625e8b8ef23d3d06667ba258a9fb1714ec7b 0 https://downloads.sourceforge.net/project/lgames/lbreakouthd/lbreakouthd-1.2-win64.zip
+Games/3/openttd.zip 11359389 3bbb4403dd9d610cd30f1942cb20c79d296dd45e2a7e9f482fbd714246bcdd0c 0 https://cdn.openttd.org/openttd-releases/16.0/openttd-16.0-windows-arm64.zip
+Games/3/openttd-16.0-windows-arm64/baseset/opengfx.zip 3583152 43a0c1dabf39cb865394f3a6cc36d4da5c10ecfaaf55652043104806810903be 0 https://cdn.openttd.org/opengfx-releases/8.0/opengfx-8.0-all.zip
+Games/3/openttd-16.0-windows-arm64/baseset/opensfx.zip 11566000 e0a218b7dd9438e701503b0f84c25a97c1c11b7c2f025323fb19d6db16ef3759 0 https://cdn.openttd.org/opensfx-releases/1.0.3/opensfx-1.0.3-all.zip

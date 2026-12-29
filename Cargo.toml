@@ -1,0 +1,60 @@
+[package]
+name = "localarcade"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Windows games on Android"
+
+[lib]
+crate-type = ["lib", "cdylib"]
+
+# Packaging, read by `cargo apk` (apk/). The manifest and res/ live in src/android/.
+[package.metadata.android]
+# Made by the program that `before` runs, which is one of this package.
+before = "pack"
+assets = [".runtime/assets/linux.id", ".runtime/assets/linux.tar.xz", ".runtime/assets/games"]
+# Built in release for the app's target and packaged as lib<name>.so, with - as _.
+bins = [{ manifest = "proot/Cargo.toml", bins = ["proot-rs", "proot-rs-loader"] }]
+
+# Unpacking and checking hundreds of megabytes takes minutes otherwise.
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+strip = true
+opt-level = "z"
+lto = true
+codegen-units = 1
+
+[target.'cfg(target_os = "android")'.dependencies]
+android-activity = { version = "0.6", features = ["native-activity"] }
+android_logger = { version = "0.14", default-features = false }
+egui = { version = "0.38.1", default-features = false }
+egui_glow = { version = "0.38.1", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png", "bmp", "ico"] }
+jni = "0.21.1"
+libc = "0.2"
+ndk = { version = "0.9", default-features = false, features = ["audio"] }
+ndk-sys = "0.6"
+wayland-protocols = { version = "0.32", features = ["server", "staging", "unstable"] }
+wayland-server = { version = "0.31", features = ["libwayland_1_23"] }
+
+[dependencies]
+anyhow = "1"
+log = "0.4"
+memchr = "2"
+memmap2 = "0.9"
+pulseaudio = "0.3.2"
+rustix = { version = "0.38", features = ["event", "fs", "mm", "net", "pipe", "process", "time"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tar = { version = "0.4", default-features = false }
+xz2 = { version = "0.1", features = ["static"] }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+flate2 = "1"
+sha2 = "0.10"
+ureq = { version = "3", default-features = false, features = ["rustls"] }

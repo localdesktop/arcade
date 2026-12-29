@@ -1,0 +1,9 @@
+[alias]
+# Build the Android app: `cargo apk`, `cargo apk --release`, `cargo apk run`. See apk/.
+apk = "run --quiet --release --manifest-path apk/Cargo.toml --"
+
+[env]
+# In Termux, Android's heap pointer tagging crashes the LLVM linker.
+MALLOC_TAG_LEVEL = "0"
+# What the builder builds stays here, also where a shared target directory is set.
+CARGO_TARGET_DIR = { value = "target", relative = true, force = true }

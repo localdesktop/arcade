@@ -1,0 +1,5 @@
+[
+  { "id": 1, "name": "Frozen Bubble", "program": "C:\\Games\\1\\frozen-bubble-sdl3.exe" },
+  { "id": 2, "name": "LBreakoutHD", "program": "C:\\Games\\2\\lbreakouthd-1.2\\lbreakouthd.exe" },
+  { "id": 3, "name": "OpenTTD", "program": "C:\\Games\\3\\openttd-16.0-windows-arm64\\openttd.exe" }
+]
