@@ -44,10 +44,11 @@ What the Play Console asks for, in its order. The pictures are next to this file
 
 | Field | Answer |
 |---|---|
-| App icon | `icon.png` |
+| App icon | `icon.png`, drawn in `icon.svg` |
 | Feature graphic | `feature.png` |
 | Phone screenshots | `phone-1.jpg` to `phone-5.jpg` |
 | 7-inch and 10-inch tablet screenshots | `tablet-1.jpg` to `tablet-4.jpg` |
+| AI asset declaration | The icon and the feature graphic are made with AI, the screenshots are not |
 | Category | Entertainment |
 | Website | https://localdesktop.github.io/arcade/ |
 
@@ -55,7 +56,7 @@ What the Play Console asks for, in its order. The pictures are next to this file
 
 | Declaration | Answer |
 |---|---|
-| Privacy policy | https://localdesktop.github.io/arcade/privacy/ |
+| Privacy policy | https://localdesktop.github.io/arcade/privacy/, also behind "Privacy" in the app |
 | Ads | No |
 | App access | Everything works without an account |
 | Content rating | Category "All other app types". No violence, sex, drugs, gambling or bad language. Users interact: **Yes**, as OpenTTD can be played with others over the internet, with chat |

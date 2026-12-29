@@ -3,8 +3,8 @@
 use egui::{
     containers::scroll_area::{DragScroll, ScrollBarVisibility, ScrollSource},
     emath::easing,
-    lerp, pos2, vec2, Align2, Color32, Context, Id, Key, Rect, Response, Role, ScrollArea, Sense, Stroke,
-    StrokeKind, Ui, WidgetInfo,
+    lerp, pos2, vec2, Align2, Color32, Context, Id, Key, Pos2, Rect, Response, Role, ScrollArea, Sense, Stroke,
+    StrokeKind, Ui, Vec2, WidgetInfo,
 };
 
 use super::{
@@ -69,6 +69,8 @@ struct Grid {
     left: f32,
     top: f32,
     height: f32,
+    /// How far the free corner at the right is from the end.
+    end: Vec2,
 }
 
 impl Grid {
@@ -84,6 +86,7 @@ impl Grid {
         let width = (screen.width() - 2.0 * aside).max(100.0);
         let ideal = (screen.size().min_elem() * 0.42).clamp(110.0, 220.0);
         let columns = ((width + GAP) / (ideal + GAP)).round().max(2.0);
+        let end = vec2(aside, insets.bottom / view.scale + below);
         let side = ((width + GAP) / columns - GAP).floor();
         if count == 1 {
             let side = (side * 1.15).round();
@@ -93,6 +96,7 @@ impl Grid {
                 left: screen.center().x - side / 2.0,
                 top: top + (screen.height() - top - bottom - side) / 2.0,
                 height: screen.height(),
+                end,
             };
         }
         let columns = columns as usize;
@@ -106,6 +110,7 @@ impl Grid {
             left: screen.center().x - (shown * (side + GAP) - GAP) / 2.0,
             top: top + (free / 2.0).max(0.0),
             height: (top + content + bottom + below).max(screen.height()),
+            end,
         }
     }
 
@@ -165,6 +170,10 @@ impl Wall {
                     let cover = grid.cover(state.games.len()).translate(move_by);
                     if add_tile(ui, cover, state.games.is_empty()).clicked() {
                         actions.push(Action::Add);
+                    }
+                    let corner = content.right_bottom() - grid.end;
+                    if privacy(ui, corner).clicked() {
+                        actions.push(Action::Privacy);
                     }
                 });
         });
@@ -447,10 +456,29 @@ fn add_tile(ui: &Ui, rect: Rect, is_alone: bool) -> Response {
     response
 }
 
+/// A small word below everything, with its right end at `corner`.
+fn privacy(ui: &Ui, corner: Pos2) -> Response {
+    let text = "Privacy";
+    let galley = ui.painter().layout_no_wrap(text.into(), theme::name_font(), Color32::PLACEHOLDER);
+    let place = Rect::from_min_max(corner - vec2(galley.size().x, MARGIN), corner);
+    // Not over the names above it.
+    let touch = place.expand2(vec2(MARGIN, 7.0));
+    let response = ui.interact(touch, Id::unique("privacy"), Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(Role::Link, true, text));
+    follow_focus(ui, &response);
+    let lit = response.hovered() || widgets::shows_focus(&response);
+    let color = if lit { theme::TEXT } else { theme::MUTED };
+    ui.painter().galley(place.min, galley, color);
+    response
+}
+
 fn follow_focus(ui: &Ui, response: &Response) {
     if ui.is_enabled() {
         widgets::take_focus(response);
-        if response.gained_focus() && widgets::uses_keys(ui.ctx()) {
+        // egui doesn't count it as gained when the arrow keys moved it.
+        let (last, now) = (Id::unique("followed"), Some(response.id));
+        if widgets::shows_focus(response) && ui.data(|it| it.get_temp(last)) != now {
+            ui.data_mut(|it| it.insert_temp(last, response.id));
             ui.scroll_to_rect(response.rect.expand(GAP), None);
         }
     }
