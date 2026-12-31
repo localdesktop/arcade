@@ -60,7 +60,18 @@ Each game keeps its own buttons.
 
 Connect it by Bluetooth or USB. Games see an Xbox 360 controller, whichever you have. Its middle button opens the bar, where the cross and **A** work as well.
 
-Games from before controllers were common don't know it. It doesn't vibrate.
+It doesn't vibrate.
+
+To change what it does in a game, open the bar and tap the **pencil**. Tap a part in the picture, or press it on your controller, and choose:
+
+| Problem | Do this |
+|---|---|
+| The left stick doesn't move you | **Left stick**, then **Cross** |
+| Two buttons are the wrong way round | Tap one, then the other's letter. They change places |
+| The game doesn't know controllers | Choose keys for the buttons, and **Arrow keys** or **W A S D** for a stick |
+| It needs a mouse | **Right stick**, then **Mouse**, and a mouse button for a trigger |
+
+What you changed is green. Each game keeps its own.
 
 ## A monitor or TV
 

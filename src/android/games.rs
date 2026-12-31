@@ -21,7 +21,7 @@ use super::{
     linux::{Driver, Linux, Options},
 };
 use crate::core::{
-    pad::Layout,
+    controls::Inputs,
     pe::{self, Kind},
     runtime,
     shortcut::{self, Shortcut},
@@ -49,9 +49,8 @@ pub struct Game {
     pub entries: Vec<Entry>,
     /// What was picked, until it is installed.
     pub source: String,
-    /// What the user put over it to press keys, and whether that is shown.
-    pub buttons: Option<Layout>,
-    pub shows_buttons: bool,
+    #[serde(flatten)]
+    pub inputs: Inputs,
     #[serde(skip)]
     pub work: Work,
 }

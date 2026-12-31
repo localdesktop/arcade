@@ -47,7 +47,6 @@ const PRIVACY: &str = "https://localdesktop.github.io/arcade/privacy/";
 /// The end of what was held shorter than that.
 enum Release {
     Finger(i32, f32, f32),
-    Button(u32),
     Key(u32),
 }
 
@@ -96,7 +95,7 @@ struct App {
     /// What the game thinks is held.
     buttons: u32,
     keys: Vec<(u32, Instant)>,
-    /// What the buttons on the screen hold.
+    /// What the buttons on the screen and the controllers hold.
     held: BTreeSet<u32>,
     /// Since when they aim.
     aimed: Option<Instant>,
@@ -151,7 +150,7 @@ impl App {
             is_closing: false,
             problems: HashMap::new(),
             icons: HashMap::new(),
-            state: GameState { view, keyboard: false, pointer: PointerMode::Touch, sound: true, fill: false, has_monitor: false },
+            state: GameState { view, keyboard: false, pointer: PointerMode::Touch, sound: true, fill: false, has_monitor: false, has_controller: false },
             trackpad: Trackpad::default(),
             has_capture: false,
             is_paused: false,
@@ -382,7 +381,7 @@ impl App {
         self.hold();
         self.release_all();
         for (key, _) in std::mem::take(&mut self.keys) {
-            self.compositor.key(key, false);
+            tell(&mut self.compositor, key, false);
         }
         for id in std::mem::take(&mut self.fingers) {
             self.compositor.touch(id, Phase::Cancel, 0.0, 0.0);
@@ -401,8 +400,7 @@ impl App {
         for (_, what) in self.releases.extract_if(.., |it| it.0 <= time) {
             match what {
                 Release::Finger(id, x, y) => self.compositor.touch(id, Phase::Up, x, y),
-                Release::Button(button) => self.compositor.button(button, false),
-                Release::Key(key) => self.compositor.key(key, false),
+                Release::Key(key) => tell(&mut self.compositor, key, false),
             }
         }
     }
@@ -416,7 +414,7 @@ impl App {
         if !self.keys.iter().any(|it| it.0 == code) {
             self.release_all();
             self.keys.push((code, Instant::now()));
-            self.compositor.key(code, true);
+            tell(&mut self.compositor, code, true);
         }
     }
 
@@ -428,34 +426,24 @@ impl App {
         true
     }
 
-    /// Follows the buttons on the screen.
+    /// Follows the buttons on the screen and the controllers.
     fn hold(&mut self) {
         let is_captured = self.compositor.wants_capture();
         let time = self.started.elapsed().as_millis() as u64;
-        let held = match self.is_in_game {
+        let mut held = match self.is_in_game {
             true => self.ui.held(time, is_captured),
             false => Default::default(),
         };
+        held.join(&controllers::held());
         self.repeats = held.repeats;
-        self.aim(held.aim, is_captured);
-        let before = std::mem::replace(&mut self.held, held.keys);
-        for code in before.difference(&self.held.clone()) {
-            match *code >= pad::LEFT {
-                true => self.releases.push((Instant::now() + TAP, Release::Button(*code))),
-                false => {
-                    self.release_key(*code);
-                }
-            }
+        self.aim(&held);
+        for code in self.held.difference(&held.keys).copied().collect::<Vec<_>>() {
+            self.release_key(code);
         }
-        for code in self.held.clone().difference(&before) {
-            match *code >= pad::LEFT {
-                true => {
-                    self.release_all();
-                    self.compositor.button(*code, true);
-                }
-                false => self.press_key(*code),
-            }
+        for code in held.keys.difference(&self.held).copied().collect::<Vec<_>>() {
+            self.press_key(code);
         }
+        self.held = held.keys;
         if self.ui.take_press() {
             if let Err(error) = system::tick(&self.app) {
                 log::error!("{error:?}");
@@ -464,15 +452,15 @@ impl App {
     }
 
     /// Moves the mouse around the middle of the game, or like a real one where the game captured it.
-    fn aim(&mut self, aim: Option<(f32, f32)>, is_captured: bool) {
-        let Some((x, y)) = aim else {
+    fn aim(&mut self, held: &pad::Held) {
+        let Some((x, y)) = held.aim.or(held.mouse) else {
             self.aimed = None;
             return;
         };
         let (width, height) = self.game_size();
         let (width, height) = (width as f32, height as f32);
         let time = self.aimed.replace(Instant::now()).map_or(0.0, |it| it.elapsed().as_secs_f32());
-        if is_captured {
+        if held.aim.is_none() {
             // Slow near the middle, to be exact.
             let speed = height * 1.2 * x.hypot(y) * time;
             self.compositor.move_by(x * speed, y * speed);
@@ -572,6 +560,7 @@ impl App {
                 // Hidden by the user, maybe, without a word to us.
                 self.state.keyboard = system::insets(&self.app).is_ok_and(|it| it.1);
             }
+            self.state.has_controller = controllers::is_connected();
             self.ui.game_bar(&self.state)
         } else {
             let games = self.cards();
@@ -680,10 +669,10 @@ impl App {
                 self.state.fill = fill;
                 self.compositor.set_fill(fill);
             }
-            Action::Buttons(layout, shown) => {
+            Action::Inputs(inputs) => {
                 self.let_go();
                 if let Some(id) = self.playing.as_ref().map(|it| it.id) {
-                    self.games.change(id, |it| (it.buttons, it.shows_buttons) = (layout, shown));
+                    self.games.change(id, |it| it.inputs = inputs);
                 }
             }
             Action::Library => self.leave(),
@@ -703,7 +692,7 @@ impl App {
         }
         self.problems.remove(&id);
         self.compositor.set_wide(!game.options.flat);
-        self.ui.set_buttons(game.buttons.clone(), game.shows_buttons);
+        self.ui.set_inputs(game.inputs.clone());
         self.playing = Some(self.games.play(game));
     }
 
@@ -741,9 +730,12 @@ impl App {
                     return InputStatus::Handled;
                 }
                 // Android may ask for the way back with the same button.
-                if self.hears() && controllers::on_key(event.device_id(), key, pressed) {
-                    self.ui.hide_buttons();
-                    return InputStatus::Handled;
+                if self.hears() || self.ui.asks_for_part() {
+                    let part = controllers::on_key(event.device_id(), key, pressed, self.ui.controls());
+                    if part.is_some() {
+                        self.ui.use_controller(part.filter(|_| pressed));
+                        return InputStatus::Handled;
+                    }
                 }
                 if key == Keycode::Back {
                     // Android leaves the app at the end of a press that it got as a whole.
@@ -778,10 +770,11 @@ impl App {
             InputEvent::MotionEvent(event) => match event.source() {
                 Source::Mouse | Source::MouseRelative => self.mouse(event),
                 it if it.is_pointer_class() => self.touch(event),
-                Source::Joystick if self.hears() => {
+                Source::Joystick if self.hears() || self.ui.asks_for_part() => {
                     let pointer = event.pointer_at_index(0);
-                    controllers::on_motion(event.device_id(), |it| pointer.axis_value(it));
-                    self.ui.hide_buttons();
+                    let at = |it| pointer.axis_value(it);
+                    let part = controllers::on_motion(event.device_id(), at, self.ui.controls());
+                    self.ui.use_controller(part);
                     self.changed = true;
                 }
                 // Android makes arrow keys of them.
@@ -845,7 +838,7 @@ impl App {
                     self.release_all();
                 }
                 if let Some(button) = self.trackpad.touch(id, theirs, x, y, &mut self.compositor) {
-                    self.releases.push((Instant::now() + TAP, Release::Button(button)));
+                    self.releases.push((Instant::now() + TAP, Release::Key(button)));
                 }
             } else {
                 if theirs == Phase::Down {
@@ -867,6 +860,14 @@ impl App {
                 }
             }
         }
+    }
+}
+
+/// Presses a key or a button of the mouse, or lets it go.
+fn tell(compositor: &mut Compositor, code: u32, pressed: bool) {
+    match code {
+        pad::LEFT..=pad::MIDDLE => compositor.button(code, pressed),
+        _ => compositor.key(code, pressed),
     }
 }
 

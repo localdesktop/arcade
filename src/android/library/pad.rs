@@ -1,5 +1,7 @@
 //! The buttons and sticks over a running game, and the way to make them.
 
+mod controller;
+
 use egui::{
     pos2, vec2, Align2, Color32, FontId, Id, Painter, Pos2, Rect, Response, Sense, Stroke,
     StrokeKind, TouchPhase, Ui, Vec2,
@@ -11,8 +13,9 @@ use super::{
     widgets::{self, Look},
     View,
 };
-use crate::core::pad::{
-    self, Area, Held, Kind, Layout, Mode, Pad, Piece, Symbol, Template, Touch, ARROWS, WASD,
+use crate::core::{
+    controls::{Control, Inputs, WAYS},
+    pad::{self, Area, Held, Kind, Layout, Mode, Pad, Piece, Symbol, Template, Touch, ARROWS, WASD},
 };
 
 const BUTTON: f32 = 46.0;
@@ -49,16 +52,14 @@ const TEMPLATES: [(Template, &str); 4] = [
 ];
 
 pub struct Buttons {
-    /// None as long as the user has made none for this game.
-    layout: Option<Layout>,
-    shown: bool,
+    inputs: Inputs,
     /// Something real is used instead, until the screen is touched.
     away: bool,
     pad: Pad,
     area: Area,
     editor: Option<Editor>,
     /// What the caller knows.
-    saved: (Option<Layout>, bool),
+    saved: Inputs,
     /// Whether they look different than in the last picture.
     pub changed: bool,
     /// Whether one was pressed since the last time.
@@ -70,12 +71,17 @@ struct Editor {
     page: Page,
     /// Whether the keys were put away, to see the game.
     is_bare: bool,
+    /// Which button, or which part of the controller.
     selected: Option<usize>,
-    before: Vec<Layout>,
+    before: History<Layout>,
+    controls_before: History<Vec<Control>>,
     drag: Option<Drag>,
     /// It is over as soon as there is a layout.
     is_first: bool,
 }
+
+/// How it was before each change.
+struct History<T>(Vec<T>);
 
 #[derive(Clone, Copy, Default, PartialEq)]
 enum Page {
@@ -83,6 +89,7 @@ enum Page {
     Keys,
     Layouts,
     Symbols,
+    Controller,
 }
 
 enum Drag {
@@ -94,7 +101,7 @@ enum Drag {
 enum Tool {
     Undo,
     Keys,
-    Layouts,
+    Page(Page),
     Strength,
     Done,
     Smaller,
@@ -106,12 +113,11 @@ enum Tool {
 }
 
 impl Buttons {
-    pub fn new(layout: Option<Layout>, shown: bool) -> Self {
-        let shown = shown && layout.is_some();
+    pub fn new(mut inputs: Inputs) -> Self {
+        inputs.shows_buttons &= inputs.buttons.is_some();
         Self {
-            saved: (layout.clone(), shown),
-            shown,
-            layout,
+            saved: inputs.clone(),
+            inputs,
             away: false,
             pad: Pad::default(),
             area: Area { left: 0.0, top: 0.0, right: 1.0, bottom: 1.0 },
@@ -122,11 +128,19 @@ impl Buttons {
     }
 
     pub fn is_shown(&self) -> bool {
-        self.shown
+        self.inputs.shows_buttons
+    }
+
+    pub fn controls(&self) -> &[Control] {
+        &self.inputs.controls
+    }
+
+    pub fn asks_for_part(&self) -> bool {
+        self.editor.as_ref().is_some_and(|it| it.page == Page::Controller)
     }
 
     pub fn is_visible(&self) -> bool {
-        self.shown && !self.away || self.is_editing()
+        self.is_shown() && !self.away || self.is_editing()
     }
 
     pub fn is_editing(&self) -> bool {
@@ -134,40 +148,55 @@ impl Buttons {
     }
 
     /// What is to be kept for the next time, if the user changed it.
-    pub fn take_change(&mut self) -> Option<(Option<Layout>, bool)> {
+    pub fn take_change(&mut self) -> Option<Inputs> {
         let is_moving = self.editor.as_ref().is_some_and(|it| it.drag.is_some());
-        if is_moving || self.saved.0 == self.layout && self.saved.1 == self.shown {
+        if is_moving || self.saved == self.inputs {
             return None;
         }
-        self.saved = (self.layout.clone(), self.shown);
+        self.saved = self.inputs.clone();
         Some(self.saved.clone())
     }
 
     /// Shows or hides them. The first time, the user chooses where to start.
     pub fn show_all(&mut self, show: bool) {
         self.let_go();
-        self.shown = show;
+        self.inputs.shows_buttons = show;
         self.away = false;
-        if show && self.layout.is_none() {
+        if show && self.inputs.buttons.is_none() {
             let page = Page::Layouts;
             self.editor = Some(Editor { page, is_first: true, ..Default::default() });
         }
     }
 
-    pub fn edit(&mut self) {
+    /// Changes what the user plays with: the buttons on the screen, or else the controller.
+    pub fn edit(&mut self, has_controller: bool) {
+        let page = match has_controller && !self.is_visible() {
+            true => Page::Controller,
+            false => Page::Keys,
+        };
         self.let_go();
-        self.editor = Some(Editor::default());
+        self.editor = Some(Editor { page, ..Default::default() });
+    }
+
+    /// The user wants to change this part of the controller.
+    pub fn choose(&mut self, part: u32) {
+        if let Some(editor) = &mut self.editor {
+            editor.selected = controller::index(part);
+            self.changed = true;
+        }
     }
 
     pub fn back(&mut self) -> bool {
         let Some(editor) = &mut self.editor else { return false };
         self.changed = true;
         if editor.selected.take().is_some() && !editor.is_first {
-            editor.page = Page::Keys;
+            if editor.page == Page::Symbols {
+                editor.page = Page::Keys;
+            }
         } else if editor.page == Page::Layouts && !editor.is_first {
             editor.page = Page::Keys;
         } else {
-            self.shown &= self.layout.is_some();
+            self.inputs.shows_buttons &= self.inputs.buttons.is_some();
             self.editor = None;
         }
         true
@@ -206,7 +235,7 @@ impl Buttons {
         if std::mem::take(&mut self.away) {
             self.changed = true;
         }
-        let Some(layout) = self.layout.as_ref().filter(|_| self.shown) else { return false };
+        let Some(layout) = self.inputs.buttons.as_ref().filter(|_| self.is_shown()) else { return false };
         let touch = match phase {
             TouchPhase::Start => Touch::Down,
             TouchPhase::Move => Touch::Move,
@@ -224,7 +253,7 @@ impl Buttons {
     }
 
     pub fn held(&self, time: u64, is_captured: bool) -> Held {
-        match &self.layout {
+        match &self.inputs.buttons {
             Some(layout) if self.is_visible() && !self.is_editing() => {
                 self.pad.held(layout, &self.area, time, is_captured)
             }
@@ -232,18 +261,18 @@ impl Buttons {
         }
     }
 
-    pub fn show(&mut self, ui: &mut Ui) {
+    pub fn show(&mut self, ui: &mut Ui, has_controller: bool) {
         self.changed = false;
         if let Some(editor) = &mut self.editor {
-            if editor.show(ui, &mut self.layout, &self.area) {
-                self.shown = self.layout.is_some();
+            if editor.show(ui, &mut self.inputs, &self.area, has_controller) {
+                self.inputs.shows_buttons &= self.inputs.buttons.is_some();
                 self.editor = None;
                 self.changed = true;
                 ui.ctx().request_repaint();
             }
             return;
         }
-        let Some(layout) = self.layout.as_ref().filter(|_| self.is_visible()) else { return };
+        let Some(layout) = self.inputs.buttons.as_ref().filter(|_| self.is_visible()) else { return };
         for (index, piece) in layout.pieces.iter().enumerate() {
             let stick = self.pad.stick_at(index);
             let (at, knob) = stick.unwrap_or((piece.middle(&self.area), (0.0, 0.0)));
@@ -256,14 +285,18 @@ impl Buttons {
 
 impl Editor {
     /// Returns whether the user is done.
-    fn show(&mut self, ui: &mut Ui, layout: &mut Option<Layout>, area: &Area) -> bool {
+    fn show(&mut self, ui: &mut Ui, inputs: &mut Inputs, area: &Area, has_controller: bool) -> bool {
         let screen = ui.ctx().content_rect();
         ui.painter().rect_filled(screen, 0.0, Color32::from_black_alpha(110));
         let ground = ui.interact(screen, Id::unique("buttons ground"), Sense::click());
         if self.page == Page::Layouts {
-            return self.layouts(ui, layout, area, ground.clicked());
+            return self.layouts(ui, &mut inputs.buttons, area, ground.clicked());
         }
-        let Some(layout) = layout else { return true };
+        if self.page == Page::Controller {
+            self.selected = self.selected.filter(|_| !ground.clicked());
+            return self.controller(ui, inputs, area);
+        }
+        let Some(layout) = &mut inputs.buttons else { return true };
         if ground.clicked() {
             (self.selected, self.page) = (None, Page::Keys);
         }
@@ -282,29 +315,19 @@ impl Editor {
             self.palette(ui, layout, area);
         }
         let keys = if self.shows_keys() { Look::Chosen } else { Look::Bare };
-        let tools = [
+        let controller = (Icon::Gamepad, "Controller", Look::Bare, Tool::Page(Page::Controller));
+        let mut tools = vec![
             (Icon::Undo, "Undo", Look::Bare, Tool::Undo),
             (Icon::Keyboard, "Keys", keys, Tool::Keys),
-            (Icon::Library, "Layouts", Look::Bare, Tool::Layouts),
+            (Icon::Library, "Layouts", Look::Bare, Tool::Page(Page::Layouts)),
             (Icon::Eye, "Visible", Look::Bare, Tool::Strength),
-            (Icon::Check, "Done", Look::Primary, Tool::Done),
         ];
-        let size = vec2(CELL.x * tools.len() as f32, CELL.y);
-        let place = Rect::from_min_size(bottom - vec2(size.x / 2.0, size.y), size);
-        let mut used = row(ui, 100, place, tools);
+        tools.extend(has_controller.then_some(controller));
+        let mut used = main_tools(ui, bottom, tools);
         if let Some(piece) = self.selected.and_then(|it| layout.pieces.get(it)) {
             used = used.or(self.menu(ui, piece, area));
         }
         used.is_some_and(|it| self.apply(it, layout))
-    }
-
-    fn remember(&mut self, layout: &Layout) {
-        if self.before.last() != Some(layout) {
-            self.before.push(layout.clone());
-        }
-        if self.before.len() > UNDO {
-            self.before.remove(0);
-        }
     }
 
     fn apply(&mut self, tool: Tool, layout: &mut Layout) -> bool {
@@ -312,12 +335,7 @@ impl Editor {
             Tool::Done => return true,
             Tool::Undo => {
                 self.selected = None;
-                while let Some(before) = self.before.pop() {
-                    if before != *layout {
-                        *layout = before;
-                        break;
-                    }
-                }
+                self.before.undo(layout);
                 return false;
             }
             Tool::Keys => {
@@ -325,15 +343,15 @@ impl Editor {
                 (self.selected, self.page) = (None, Page::Keys);
                 return false;
             }
-            Tool::Layouts => {
-                (self.selected, self.page) = (None, Page::Layouts);
+            Tool::Page(page) => {
+                (self.selected, self.page) = (None, page);
                 return false;
             }
             Tool::Symbols => {
                 self.page = if self.page == Page::Symbols { Page::Keys } else { Page::Symbols };
                 return false;
             }
-            _ => self.remember(layout),
+            _ => self.before.remember(layout),
         }
         if let Tool::Strength = tool {
             layout.strength = match layout.strength {
@@ -387,7 +405,7 @@ impl Editor {
             paint(ui.painter(), piece, at, Vec2::ZERO, look, strength);
         }
         if started.is_some() && self.drag.is_none() {
-            self.remember(layout);
+            self.before.remember(layout);
             self.selected = None;
             self.drag = started;
         }
@@ -400,7 +418,7 @@ impl Editor {
         // The touch was taken from us.
         if at.x < -1e4 {
             self.drag = None;
-            if let Some(before) = self.before.pop() {
+            if let Some(before) = self.before.0.pop() {
                 *layout = before;
             }
             return;
@@ -545,20 +563,17 @@ impl Editor {
                 inner.top() + extra + row * (key_height + GAP),
             );
             let rect = Rect::from_min_size(at, vec2(key_width, key_height));
-            let response = source(ui, 1100 + index, rect, pad::name(*key));
-            let ground = if response.is_pointer_button_down_on() { 0.3 } else { 0.11 };
-            ui.painter().rect_filled(rect, 8.0, theme::TEXT.gamma_multiply(ground));
-            label(ui.painter(), *key, rect.center(), 14.0, key_width - 4.0, theme::TEXT);
+            let response = cap(ui, 1100 + index, rect, *key, false);
             taken = taken.or(Self::take(&response, Piece::button(&[*key], 0.0, 0.0, 32.0)));
         }
         match taken {
             Some((piece, true)) => {
-                self.remember(layout);
+                self.before.remember(layout);
                 self.drag = Some(Drag::New(piece));
                 ui.ctx().request_repaint();
             }
             Some((mut piece, false)) => {
-                self.remember(layout);
+                self.before.remember(layout);
                 // Where the last ones are not.
                 let shift = (layout.pieces.len() % 5) as f32 * 26.0;
                 piece.move_to((middle + 30.0 + shift, area.bottom - 150.0 + shift / 2.0), area);
@@ -676,7 +691,7 @@ impl Editor {
                 continue;
             }
             if let Some(old) = &*layout {
-                self.remember(old);
+                self.before.remember(old);
             }
             *layout = Some(Layout::new(template));
             self.page = Page::Keys;
@@ -691,6 +706,32 @@ impl Editor {
     }
 }
 
+impl<T> Default for History<T> {
+    fn default() -> Self {
+        Self(Vec::new())
+    }
+}
+
+impl<T: Clone + PartialEq> History<T> {
+    fn remember(&mut self, now: &T) {
+        if self.0.last() != Some(now) {
+            self.0.push(now.clone());
+        }
+        if self.0.len() > UNDO {
+            self.0.remove(0);
+        }
+    }
+
+    fn undo(&mut self, now: &mut T) {
+        while let Some(before) = self.0.pop() {
+            if before != *now {
+                *now = before;
+                break;
+            }
+        }
+    }
+}
+
 fn bin(bottom: Pos2) -> Rect {
     Rect::from_min_max(bottom - vec2(95.0, CELL.y), bottom + vec2(95.0, 0.0))
 }
@@ -700,6 +741,27 @@ fn source(ui: &Ui, index: usize, rect: Rect, name: &str) -> Response {
     let response = ui.interact(rect.expand(2.0), ui.scope_id().with(index), Sense::click_and_drag());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
     response
+}
+
+/// A key to drag or to tap.
+fn cap(ui: &Ui, index: usize, rect: Rect, key: u32, is_chosen: bool) -> Response {
+    let response = source(ui, index, rect, name(key));
+    let ground = match response.is_pointer_button_down_on() {
+        true => theme::TEXT.gamma_multiply(0.3),
+        false if is_chosen => theme::CHOSEN,
+        false => theme::TEXT.gamma_multiply(0.11),
+    };
+    ui.painter().rect_filled(rect, 8.0, ground);
+    label(ui.painter(), key, rect.center(), 14.0, rect.width() - 4.0, theme::TEXT);
+    response
+}
+
+/// Those at the bottom, and the way out.
+fn main_tools(ui: &mut Ui, bottom: Pos2, mut tools: Vec<(Icon, &'static str, Look, Tool)>) -> Option<Tool> {
+    tools.push((Icon::Check, "Done", Look::Primary, Tool::Done));
+    let size = vec2(CELL.x * tools.len() as f32, CELL.y);
+    let place = Rect::from_min_size(bottom - vec2(size.x / 2.0, size.y), size);
+    row(ui, 100, place, tools)
 }
 
 /// Buttons with their names, on one sheet.
@@ -731,14 +793,22 @@ enum State {
     Chosen,
 }
 
+impl State {
+    /// Of the ground and of the line around it.
+    fn colors(self, strength: f32) -> (Color32, Color32) {
+        let light = theme::LIGHT.gamma_multiply(strength);
+        match self {
+            State::Calm => (Color32::from_black_alpha((120.0 * strength) as u8), light.gamma_multiply(0.6)),
+            State::Pressed => (theme::ACCENT.gamma_multiply(0.3), theme::ACCENT),
+            State::Chosen => (Color32::from_black_alpha(150), theme::ACCENT),
+        }
+    }
+}
+
 fn paint(painter: &Painter, piece: &Piece, at: Pos2, knob: Vec2, state: State, strength: f32) {
     let radius = piece.radius;
     let light = theme::LIGHT.gamma_multiply(strength);
-    let (ground, line) = match state {
-        State::Calm => (Color32::from_black_alpha((120.0 * strength) as u8), light.gamma_multiply(0.6)),
-        State::Pressed => (theme::ACCENT.gamma_multiply(0.3), theme::ACCENT),
-        State::Chosen => (Color32::from_black_alpha(150), theme::ACCENT),
-    };
+    let (ground, line) = state.colors(strength);
     painter.circle(at, radius, ground, Stroke::new(1.8, line));
     match piece.kind {
         Kind::Button => {
@@ -768,7 +838,15 @@ fn paint(painter: &Painter, piece: &Piece, at: Pos2, knob: Vec2, state: State, s
         Kind::Stick | Kind::Aim => {
             let length = knob.length();
             let knob = if length > radius { knob * (radius / length) } else { knob };
-            painter.circle_filled(at + knob, radius * 0.44, light.gamma_multiply(0.7));
+            let gray = light.gamma_multiply(0.7);
+            if piece.keys == WAYS {
+                for (y, width) in [(-0.3, 0.3), (0.0, 0.9), (0.3, 0.3)] {
+                    let bar = Rect::from_center_size(at + vec2(0.0, y * radius), vec2(width, 0.3) * radius);
+                    painter.rect_filled(bar, 0.0, gray);
+                }
+            } else {
+                painter.circle_filled(at + knob, radius * 0.44, gray);
+            }
             if piece.kind == Kind::Aim {
                 let dark = theme::NIGHT.gamma_multiply(strength);
                 icons::paint(painter, Icon::Aim, at + knob, radius * 0.42, dark);
@@ -806,9 +884,16 @@ fn label(painter: &Painter, key: u32, at: Pos2, size: f32, width: f32, color: Co
     if let Some(click) = click {
         return icons::paint(painter, click, at, (size * 1.7).min(width * 1.3), color);
     }
-    if let Some(way) = ARROWS.iter().position(|it| *it == key) {
+    let way = |keys: [u32; 4]| keys.iter().position(|it| *it == key);
+    if let Some(way) = way(ARROWS).or(way(WAYS)) {
         let to = [vec2(0.0, -1.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(1.0, 0.0)][way] * size * 0.45;
         let side = vec2(to.y, -to.x) * 0.75;
+        // Those of the cross of a controller are printed on it like this.
+        if key >= WAYS[0] {
+            let points = vec![at + side * 1.2 - to * 0.7, at + to, at - side * 1.2 - to * 0.7];
+            painter.add(egui::Shape::convex_polygon(points, color, Stroke::NONE));
+            return;
+        }
         let stroke = Stroke::new((size * 0.13).max(1.4), color);
         painter.line_segment([at - to, at + to], stroke);
         painter.line(vec![at + side, at + to, at - side], stroke);
@@ -852,14 +937,17 @@ fn icon(symbol: Symbol) -> Icon {
 }
 
 /// For those who don't see it.
-fn names(piece: &Piece) -> String {
-    let name = |it: &u32| match *it {
+fn name(key: u32) -> &'static str {
+    match key {
         pad::LEFT => "Left click",
         pad::RIGHT => "Right click",
         pad::MIDDLE => "Middle click",
-        it => pad::name(it),
-    };
-    let names: Vec<_> = piece.keys.iter().map(name).collect();
+        _ => pad::name(key),
+    }
+}
+
+fn names(piece: &Piece) -> String {
+    let names: Vec<_> = piece.keys.iter().map(|it| name(*it)).collect();
     match piece.kind {
         Kind::Button => names.join(" + "),
         Kind::Stick => format!("Stick {}", names.join(" ")),

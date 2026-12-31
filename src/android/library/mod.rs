@@ -32,7 +32,10 @@ use egui_glow::{
 pub use covers::Picture;
 pub use egui::TouchPhase;
 
-use crate::core::pad::{Held, Layout};
+use crate::core::{
+    controls::{Control, Inputs},
+    pad::Held,
+};
 
 /// What the caller calls a game. It has to stay the same.
 pub type GameId = Arc<str>;
@@ -153,6 +156,7 @@ pub struct GameState {
     pub fill: bool,
     /// The game is on an external display, and this screen is a touchpad.
     pub has_monitor: bool,
+    pub has_controller: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -182,8 +186,8 @@ pub enum Action {
     Pointer(PointerMode),
     Sound(bool),
     Fill(bool),
-    /// Keep the buttons over this game, and whether they are shown.
-    Buttons(Option<Layout>, bool),
+    /// Keep the buttons over this game, and what a controller does in it.
+    Inputs(Inputs),
     /// Leave the game, which may go on.
     Library,
 }
@@ -235,7 +239,7 @@ impl Ui {
             },
             wall: Default::default(),
             bar: bar::Bar::new(),
-            buttons: pad::Buttons::new(None, false),
+            buttons: pad::Buttons::new(Inputs::default()),
             in_game: false,
             has_monitor: false,
         })
@@ -334,9 +338,27 @@ impl Ui {
         self.bar.is_open() || self.buttons.is_editing()
     }
 
-    /// The buttons that the user made for the game that comes, and whether they are shown.
-    pub fn set_buttons(&mut self, layout: Option<Layout>, shown: bool) {
-        self.buttons = pad::Buttons::new(layout, shown);
+    /// How the user plays the game that comes.
+    pub fn set_inputs(&mut self, inputs: Inputs) {
+        self.buttons = pad::Buttons::new(inputs);
+    }
+
+    /// What the parts of a controller do in it.
+    pub fn controls(&self) -> &[Control] {
+        self.buttons.controls()
+    }
+
+    /// Whether a part of the controller is used to choose it, as the user changes what they do.
+    pub fn asks_for_part(&self) -> bool {
+        self.buttons.asks_for_part()
+    }
+
+    /// The buttons on the screen go away, or the part is the one to change.
+    pub fn use_controller(&mut self, part: Option<u32>) {
+        match part.filter(|_| self.asks_for_part()) {
+            Some(part) => self.buttons.choose(part),
+            None => self.hide_buttons(),
+        }
     }
 
     /// The user changes the buttons, and the game has to wait.
@@ -359,7 +381,7 @@ impl Ui {
         self.buttons.let_go();
     }
 
-    /// A real keyboard or controller is used. They come back when the screen is touched.
+    /// Something real is used. They come back when the screen is touched.
     pub fn hide_buttons(&mut self) {
         self.buttons.go_away();
     }
@@ -413,16 +435,14 @@ impl Ui {
             if state.has_monitor {
                 touchpad(ui);
             }
-            buttons.show(ui);
+            buttons.show(ui, state.has_controller);
             wall.curtain(ui);
             bar.show(ui, state, buttons, &mut actions);
         });
         if self.buttons.changed {
             self.canvas.wait = Some(Duration::ZERO);
         }
-        if let Some((layout, shown)) = self.buttons.take_change() {
-            actions.push(Action::Buttons(layout, shown));
-        }
+        actions.extend(self.buttons.take_change().map(Action::Inputs));
         actions
     }
 

@@ -26,11 +26,13 @@ use rustix::{
 };
 
 use super::linux::Linux;
+use crate::core::{
+    controls::{self, Control, AXES, CROSS, LEFT_STICK, LEFT_TRIGGER, RIGHT_STICK, RIGHT_TRIGGER},
+    pad::Held,
+};
 
 const EV_KEY: u16 = 1;
 const EV_ABS: u16 = 3;
-const LEFT_TRIGGER: u16 = 2;
-const RIGHT_TRIGGER: u16 = 5;
 
 static CONTROLLERS: Mutex<Vec<Controller>> = Mutex::new(Vec::new());
 /// Whether a game is on the screen. Otherwise the controllers do nothing there.
@@ -42,10 +44,13 @@ struct Controller {
     number: usize,
     /// Android's number of what is connected.
     device: Option<i32>,
-    /// What programs know, by the type and code of Linux.
-    state: BTreeMap<(u16, u16), i32>,
-    /// What Android said last, by the code of Linux.
-    axes: [(u16, i32); 8],
+    /// Where its parts are.
+    parts: BTreeMap<u32, i32>,
+    /// What programs know, and what else the game gets.
+    state: BTreeMap<u32, i32>,
+    held: Held,
+    /// What Android said last.
+    axes: [(u32, i32); 8],
     /// Its triggers aren't just buttons.
     has_triggers: bool,
 }
@@ -111,75 +116,88 @@ pub fn let_go() {
     controllers().iter_mut().for_each(Controller::let_go);
 }
 
-/// Returns whether it was a key of a controller, which nobody else gets.
-pub fn on_key(device: i32, key: Keycode, pressed: bool) -> bool {
+/// The keys and the mouse that they hold.
+pub fn held() -> Held {
+    let mut held = Held::default();
+    controllers().iter().for_each(|it| held.join(&it.held));
+    held
+}
+
+pub fn is_connected() -> bool {
+    controllers().iter().any(|it| it.device.is_some())
+}
+
+/// Returns the part of a controller that it was, which nobody else gets.
+pub fn on_key(device: i32, key: Keycode, pressed: bool, controls: &[Control]) -> Option<u32> {
     use Keycode::*;
-    let (kind, code, value) = match key {
-        ButtonA => (EV_KEY, 0x130, 1),
-        ButtonB => (EV_KEY, 0x131, 1),
-        ButtonX => (EV_KEY, 0x133, 1),
-        ButtonY => (EV_KEY, 0x134, 1),
-        ButtonL1 => (EV_KEY, 0x136, 1),
-        ButtonR1 => (EV_KEY, 0x137, 1),
-        ButtonSelect | Back => (EV_KEY, 0x13a, 1),
-        ButtonStart | Menu => (EV_KEY, 0x13b, 1),
-        ButtonThumbl => (EV_KEY, 0x13d, 1),
-        ButtonThumbr => (EV_KEY, 0x13e, 1),
-        ButtonL2 => (EV_ABS, LEFT_TRIGGER, 255),
-        ButtonR2 => (EV_ABS, RIGHT_TRIGGER, 255),
-        DpadLeft => (EV_ABS, 0x10, -1),
-        DpadRight => (EV_ABS, 0x10, 1),
-        DpadUp => (EV_ABS, 0x11, -1),
-        DpadDown => (EV_ABS, 0x11, 1),
-        _ => return false,
+    let (code, value) = match key {
+        ButtonA => (0x130, 1),
+        ButtonB => (0x131, 1),
+        ButtonX => (0x133, 1),
+        ButtonY => (0x134, 1),
+        ButtonL1 => (0x136, 1),
+        ButtonR1 => (0x137, 1),
+        ButtonSelect | Back => (0x13a, 1),
+        ButtonStart | Menu => (0x13b, 1),
+        ButtonThumbl => (0x13d, 1),
+        ButtonThumbr => (0x13e, 1),
+        ButtonL2 => (LEFT_TRIGGER, 255),
+        ButtonR2 => (RIGHT_TRIGGER, 255),
+        DpadLeft => (CROSS, -1),
+        DpadRight => (CROSS, 1),
+        DpadUp => (CROSS + 1, -1),
+        DpadDown => (CROSS + 1, 1),
+        _ => return None,
     };
-    let known = change(device, |it| {
+    let known = change(device, controls, |it| {
         if !(it.has_triggers && matches!(key, ButtonL2 | ButtonR2)) {
-            it.state
-                .insert((kind, code), if pressed { value } else { 0 });
+            it.parts.insert(code, if pressed { value } else { 0 });
         }
     });
     // Those of a fifth controller do nothing: with B Android would go back.
-    known || !matches!(key, Back | Menu | DpadLeft | DpadRight | DpadUp | DpadDown)
+    let is_ours = known || !matches!(key, Back | Menu | DpadLeft | DpadRight | DpadUp | DpadDown);
+    is_ours.then(|| controls::part(code))
 }
 
-/// Tells where the sticks and triggers are.
-pub fn on_motion(device: i32, at: impl Fn(Axis) -> f32) {
+/// Tells where the sticks and triggers are. Returns the one that is far from its rest.
+pub fn on_motion(device: i32, at: impl Fn(Axis) -> f32, controls: &[Control]) -> Option<u32> {
     let stick = |axis| (at(axis) * 32767.0) as i32;
     let trigger = |axis, other| (at(axis).max(at(other)) * 255.0) as i32;
     let now = [
-        (0, stick(Axis::X)),
-        (1, stick(Axis::Y)),
-        (3, stick(Axis::Z)),
-        (4, stick(Axis::Rz)),
-        (0x10, at(Axis::HatX) as i32),
-        (0x11, at(Axis::HatY) as i32),
+        (LEFT_STICK, stick(Axis::X)),
+        (LEFT_STICK + 1, stick(Axis::Y)),
+        (RIGHT_STICK, stick(Axis::Z)),
+        (RIGHT_STICK + 1, stick(Axis::Rz)),
+        (CROSS, at(Axis::HatX) as i32),
+        (CROSS + 1, at(Axis::HatY) as i32),
         (LEFT_TRIGGER, trigger(Axis::Ltrigger, Axis::Brake)),
         (RIGHT_TRIGGER, trigger(Axis::Rtrigger, Axis::Gas)),
     ];
-    change(device, |it| {
+    change(device, controls, |it| {
         it.has_triggers |= now[6].1 != 0 || now[7].1 != 0;
         // The others may be where a button put them.
         let moved = now
             .iter()
             .zip(it.axes)
             .filter(|(now, last)| now.1 != last.1);
-        let moved = moved.map(|((code, value), _)| ((EV_ABS, *code), *value));
-        it.state.extend(moved);
+        it.parts.extend(moved.map(|it| *it.0));
         it.axes = now;
     });
+    let far = now.iter().find(|(code, value)| value.abs() > controls::most(*code) / 2);
+    far.map(|it| controls::part(it.0))
 }
 
 /// Returns whether Linux has the device.
-fn change(device: i32, change: impl FnOnce(&mut Controller)) -> bool {
+fn change(device: i32, controls: &[Control], change: impl FnOnce(&mut Controller)) -> bool {
     let mut controllers = controllers();
     let Some(it) = controllers.iter_mut().find(|it| it.device == Some(device)) else {
         return false;
     };
     if HEARD.load(Ordering::Relaxed) {
-        let before = it.state.clone();
         change(it);
-        if it.state != before {
+        let (state, held) = controls::play(&it.parts, controls);
+        it.held = held;
+        if std::mem::replace(&mut it.state, state) != it.state {
             it.send();
         }
     }
@@ -211,6 +229,8 @@ impl Controller {
 
     fn let_go(&mut self) {
         self.axes = Default::default();
+        self.parts.clear();
+        self.held = Held::default();
         if self.state.values().any(|it| *it != 0) {
             self.state.values_mut().for_each(|it| *it = 0);
             self.send();
@@ -223,7 +243,11 @@ impl Controller {
         let time = [now.tv_sec.to_ne_bytes(), (now.tv_nsec / 1000).to_ne_bytes()].concat();
         // Each is a `struct input_event`, and the last a `SYN_REPORT`.
         let mut events = Vec::new();
-        for ((kind, code), value) in self.state.iter().chain([(&(0, 0), &0)]) {
+        let state = self.state.iter().map(|(code, value)| match code.checked_sub(AXES) {
+            Some(axis) => (EV_ABS, axis as u16, *value),
+            None => (EV_KEY, *code as u16, *value),
+        });
+        for (kind, code, value) in state.chain([(0, 0, 0)]) {
             events.extend_from_slice(&time);
             events.extend([kind.to_ne_bytes(), code.to_ne_bytes()].concat());
             events.extend(value.to_ne_bytes());

@@ -25,6 +25,7 @@ app (Rust, NativeActivity)                     inside PRoot, a small Debian
 | `src/android/keys.rs`, `trackpad.rs` | Android's keys as Linux's, and fingers that move the mouse |
 | `src/core/pad.rs`, `src/android/library/pad.rs` | The buttons and sticks over a game: what fingers press, and how they look and are changed |
 | `src/android/controllers.rs`, `proot/src/ext/controller.rs` | Controllers. For Wine each is an Xbox 360 pad in `/dev/input` |
+| `src/core/controls.rs`, `src/android/library/pad/controller.rs` | What the parts of a controller do in a game, and the picture to change it. Keys and the mouse go the way of the buttons over the game (`Held`) |
 | `src/android/system.rs`, `java/` | What only Java can ask of Android: files that are chosen, opened or shared, the keyboard, the mouse, insets. `cargo apk dex` rebuilds the committed `dex/` |
 | `src/bin/pack.rs` | Runs before each build: puts Linux, Wine and the games together from the packages in `linux.lock` and `games/lock`, if one of them changed. `pack lock` pins the packages |
 | `games/` | The games in the app, and our settings for them |

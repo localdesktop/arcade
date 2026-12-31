@@ -8,6 +8,8 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
+use super::controls;
+
 /// What Linux calls the buttons of the mouse. Keys are below them.
 pub const LEFT: u32 = 0x110;
 pub const RIGHT: u32 = 0x111;
@@ -20,7 +22,7 @@ pub const WASD: [u32; 4] = [17, 30, 31, 32];
 /// How much further than its edge a button is felt. Between two buttons, both are.
 const REACH: f32 = 1.42;
 /// Of the radius, how far a stick has to go before it does something.
-const REST: f32 = 0.25;
+pub const REST: f32 = 0.25;
 /// Of the way to one side, how much it has to go to the other one as well to be a diagonal.
 const DIAGONAL: f32 = 0.383;
 /// Of the width and the height, where a stick comes to the finger.
@@ -211,10 +213,45 @@ pub struct Pad {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Held {
     pub keys: BTreeSet<u32>,
-    /// To the right and down, together at most 1.
+    /// Where the mouse is around the middle of the picture, to the right and down, together at
+    /// most 1.
     pub aim: Option<Place>,
+    /// Likewise, how fast it moves instead.
+    pub mouse: Option<Place>,
     /// Whether it changes with time alone.
     pub repeats: bool,
+}
+
+impl Held {
+    /// Adds what a stick does, whose knob is this far to the right and down, of 1. A game that
+    /// captured the mouse looks around with it, so aiming doesn't click there.
+    pub fn stick(&mut self, kind: Kind, keys: &[u32], (x, y): Place, is_captured: bool) {
+        let far = x.hypot(y);
+        if far < REST {
+            return;
+        }
+        if kind != Kind::Aim {
+            let ways = [-y, -x, y, x];
+            let gone = ways.iter().zip(keys).filter(|it| *it.0 > far * DIAGONAL);
+            self.keys.extend(gone.map(|it| it.1));
+            return;
+        }
+        let by = 1.0 / far.max(1.0);
+        let at = Some((x * by, y * by));
+        if is_captured {
+            self.mouse = at;
+        } else {
+            self.aim = at;
+            self.keys.extend(keys);
+        }
+    }
+
+    pub fn join(&mut self, other: &Held) {
+        self.keys.extend(&other.keys);
+        self.aim = self.aim.or(other.aim);
+        self.mouse = self.mouse.or(other.mouse);
+        self.repeats |= other.repeats;
+    }
 }
 
 impl Pad {
@@ -310,8 +347,7 @@ impl Pad {
             || layout.pieces[index].mode != Mode::Stay && self.fingers.iter().any(is_on)
     }
 
-    /// At a time in milliseconds. A game that captured the mouse looks around with it, so aiming
-    /// doesn't click there.
+    /// At a time in milliseconds.
     pub fn held(&self, layout: &Layout, area: &Area, time: u64, is_captured: bool) -> Held {
         let mut held = Held::default();
         for (index, piece) in layout.pieces.iter().enumerate() {
@@ -327,21 +363,8 @@ impl Pad {
                 continue;
             }
             let Some((_, (x, y))) = self.stick_at(index) else { continue };
-            let far = x.hypot(y);
-            if far < piece.radius * REST {
-                continue;
-            }
-            if piece.kind == Kind::Aim {
-                let by = 1.0 / far.max(piece.radius);
-                held.aim = Some((x * by, y * by));
-                if !is_captured {
-                    held.keys.extend(&piece.keys);
-                }
-            } else {
-                let ways = [-y, -x, y, x];
-                let gone = ways.iter().zip(&piece.keys).filter(|it| *it.0 > far * DIAGONAL);
-                held.keys.extend(gone.map(|it| it.1));
-            }
+            let part = (x / piece.radius, y / piece.radius);
+            held.stick(piece.kind, &piece.keys, part, is_captured);
         }
         held
     }
@@ -354,7 +377,7 @@ fn buttons<'a>(at: Place, layout: &'a Layout, area: &'a Area) -> impl Iterator<I
     near.map(|it| it.0)
 }
 
-/// What is written on a key.
+/// What is written on a key, or on a part of a controller.
 pub fn name(key: u32) -> &'static str {
     const NAMES: [&str; 89] = [
         "", "Esc", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "⌫", "Tab", "Q", "W",
@@ -370,6 +393,21 @@ pub fn name(key: u32) -> &'static str {
         106 => "→",
         108 => "↓",
         111 => "Del",
+        0x130 => "A",
+        0x131 => "B",
+        0x133 => "X",
+        0x134 => "Y",
+        0x136 => "LB",
+        0x137 => "RB",
+        0x13a => "View",
+        0x13b => "Menu",
+        0x13d => "LS",
+        0x13e => "RS",
+        controls::LEFT_TRIGGER => "LT",
+        controls::RIGHT_TRIGGER => "RT",
+        controls::LEFT_STICK => "Left stick",
+        controls::RIGHT_STICK => "Right stick",
+        controls::CROSS => "Cross",
         _ => NAMES.get(key as usize).copied().unwrap_or(""),
     }
 }
@@ -391,7 +429,7 @@ mod tests {
     fn a_stick_comes_to_the_thumb() {
         let (mut pad, layout) = (Pad::default(), Layout::new(Template::Jump));
         assert!(pad.touch(Touch::Down, 1, (250.0, 200.0), &layout, &PHONE));
-        assert_eq!(keys(&pad, &layout), []);
+        assert!(keys(&pad, &layout).is_empty());
         pad.touch(Touch::Move, 1, (290.0, 205.0), &layout, &PHONE);
         assert_eq!(keys(&pad, &layout), [ARROWS[3]]);
         pad.touch(Touch::Move, 1, (290.0, 160.0), &layout, &PHONE);
@@ -401,7 +439,7 @@ mod tests {
         pad.touch(Touch::Move, 1, (420.0, 200.0), &layout, &PHONE);
         assert_eq!(keys(&pad, &layout), [ARROWS[1]]);
         assert!(pad.touch(Touch::Up, 1, (420.0, 200.0), &layout, &PHONE));
-        assert_eq!(keys(&pad, &layout), []);
+        assert!(keys(&pad, &layout).is_empty());
     }
 
     #[test]
@@ -454,7 +492,7 @@ mod tests {
         assert!(at(0).repeats);
         pad.touch(Touch::Up, 1, SHOOT, &layout, &PHONE);
         pad.touch(Touch::Down, 1, JUMP, &layout, &PHONE);
-        assert_eq!(keys(&pad, &layout), []);
+        assert!(keys(&pad, &layout).is_empty());
     }
 
     #[test]
@@ -464,7 +502,8 @@ mod tests {
         pad.touch(Touch::Down, 1, middle, &layout, &PHONE);
         assert_eq!(pad.held(&layout, &PHONE, 0, false), Held::default());
         pad.touch(Touch::Move, 1, (middle.0, middle.1 - 200.0), &layout, &PHONE);
-        assert!(pad.held(&layout, &PHONE, 0, true).keys.is_empty());
+        let looking = pad.held(&layout, &PHONE, 0, true);
+        assert!(looking.keys.is_empty() && looking.aim.is_none() && looking.mouse.is_some());
         let held = pad.held(&layout, &PHONE, 0, false);
         assert_eq!(held.keys.into_iter().collect::<Vec<_>>(), [LEFT]);
         let (x, y) = held.aim.unwrap();
@@ -492,5 +531,6 @@ mod tests {
         assert_eq!([name(1), name(44), name(57), name(28), name(88), name(68)], ["Esc", "Z", "Space", "Enter", "F12", "F10"]);
         assert_eq!(ARROWS.map(name), ["↑", "←", "↓", "→"]);
         assert_eq!(WASD.map(name), ["W", "A", "S", "D"]);
+        assert!(controls::BUTTONS.iter().chain(&controls::STICKS).all(|it| !name(*it).is_empty()));
     }
 }

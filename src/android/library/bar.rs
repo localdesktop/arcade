@@ -207,7 +207,7 @@ impl Bar {
                 self.until = None;
                 match action {
                     Some(action) => actions.push(action),
-                    None if icon == Icon::Pencil => pad.edit(),
+                    None if icon == Icon::Pencil => pad.edit(state.has_controller),
                     None => pad.show_all(!pad.is_shown()),
                 }
             }
@@ -231,7 +231,7 @@ fn buttons(state: &GameState, pad: &Buttons) -> Vec<(Icon, &'static str, Look, O
         false => (Icon::Fit, "Fill the screen"),
     };
     let mut buttons = vec![(Icon::Gamepad, "Buttons", look(pad.is_shown()), None)];
-    if pad.is_shown() {
+    if pad.is_shown() || state.has_controller {
         buttons.push((Icon::Pencil, "Change the buttons", Look::Bare, None));
     }
     let keyboard = Action::Keyboard(!state.keyboard);
