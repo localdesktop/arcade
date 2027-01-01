@@ -4,10 +4,10 @@ import type { Props } from "@theme/Layout";
 import { SECTIONS, css, usePlace } from "@site/src/components/shell";
 
 export default function LayoutWrapper(props: Props) {
-  const { isHome, at } = usePlace();
+  const { isInApp, isHome, at } = usePlace();
   return (
-    <div className="ld" style={css({ "--j": Math.max(0, at), "--count": SECTIONS.length })}>
-      <Layout {...props} noFooter={isHome} wrapperClassName={isHome ? "ld-home" : "ld-paper"} />
+    <div className={isInApp ? "ld ld-app" : "ld"} style={css({ "--j": Math.max(0, at), "--count": SECTIONS.length })}>
+      <Layout {...props} noFooter={isHome || isInApp} wrapperClassName={isHome ? "ld-home" : "ld-paper"} />
     </div>
   );
 }

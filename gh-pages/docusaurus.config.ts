@@ -4,6 +4,9 @@ import type { LoadedContent, PropSidebarItem } from "@docusaurus/plugin-content-
 
 const repositoryUrl = "https://github.com/localdesktop/arcade";
 
+/** For the app, which packs the manual: it opens as a file, without the home page. */
+const isInApp = !!process.env.IN_APP;
+
 /** The pages of the manual, which the home page lists too. */
 const pages: PluginModule = () => ({
   name: "pages",
@@ -24,6 +27,7 @@ const config: Config = {
   // GitHub serves the site below the name of the repository.
   baseUrl: `${process.env.BASE_PATH ?? ""}/`,
   trailingSlash: true,
+  future: { experimental_router: isInApp ? "hash" : "browser" },
 
   onBrokenLinks: "throw",
   onBrokenAnchors: "throw",
@@ -39,9 +43,10 @@ const config: Config = {
           sidebarPath: "./sidebars.ts",
           sidebarCollapsible: false,
           breadcrumbs: false,
-          editUrl: `${repositoryUrl}/tree/main/gh-pages/`,
+          editUrl: isInApp ? undefined : `${repositoryUrl}/tree/main/gh-pages/`,
         },
         blog: false,
+        pages: { exclude: isInApp ? ["index.tsx"] : [] },
         theme: { customCss: "./src/css/custom.css" },
       } satisfies Preset.Options,
     ],
@@ -57,7 +62,7 @@ const config: Config = {
     colorMode: { disableSwitch: true },
   } satisfies Preset.ThemeConfig,
 
-  customFields: { repositoryUrl },
+  customFields: { repositoryUrl, isInApp },
 };
 
 export default config;

@@ -43,6 +43,14 @@ jobs:
           rm "$RUNNER_TEMP/ndk.zip"
           echo "ANDROID_NDK_HOME=$RUNNER_TEMP/android-ndk-r28" >> "$GITHUB_ENV"
 
+      # Build the manual.
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: gh-pages/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
       # Linux, Wine and the games, which only change with their locks.
       - uses: actions/cache@v4
         with:

@@ -42,7 +42,6 @@ const IDLE: Duration = Duration::from_millis(250);
 
 /// The shortest that something is held, as games look only once in each of their pictures.
 const TAP: Duration = Duration::from_millis(80);
-const PRIVACY: &str = "https://localdesktop.github.io/arcade/privacy/";
 
 /// The end of what was held shorter than that.
 enum Release {
@@ -628,8 +627,8 @@ impl App {
                     log::error!("{error:?}");
                 }
             }
-            Action::Privacy => {
-                if let Err(error) = system::browse(&self.app, PRIVACY) {
+            Action::Read(page) => {
+                if let Err(error) = system::read(&self.app, page) {
                     log::error!("{error:?}");
                 }
             }

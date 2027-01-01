@@ -20,6 +20,8 @@ const LOCK: &str = "src/bin/linux.lock";
 /// Of the games, with their settings. Its lock has the folder of `C:` that each file goes to.
 const GAMES: &str = "games";
 const ASSETS: &str = ".runtime/assets";
+/// The website, which has the manual.
+const SITE: &str = "gh-pages";
 
 const BASE: &str = "https://raw.githubusercontent.com/debuerreotype/docker-debian-artifacts/c6456e3451089a15330de6fa33c75d47fa1ef247/trixie/slim/oci/blobs/rootfs.tar.gz";
 const DEBIAN: &str = "https://deb.debian.org/debian";
@@ -61,7 +63,7 @@ fn main() -> Result<()> {
 
 fn pack() -> Result<()> {
     let linux = fs::read_to_string(LOCK)?;
-    make("linux", &[linux.as_bytes()], |to| {
+    archive("linux", vec![linux.clone().into_bytes()], |to| {
         for part in parse(&linux)? {
             add_package(&fetch(&part)?, to).with_context(|| part.name.clone())?;
         }
@@ -78,12 +80,8 @@ fn pack() -> Result<()> {
         let parts: Vec<_> = parts.iter().filter(|it| it.name.starts_with(&format!("Games/{id}/"))).collect();
         let settings = files(&games.join(&id))?;
         let mut made_from = vec![format!("{parts:?}").into_bytes()];
-        for file in &settings {
-            made_from.push(file.to_string_lossy().into_owned().into_bytes());
-            made_from.push(fs::read(file)?);
-        }
-        let made_from: Vec<_> = made_from.iter().map(Vec::as_slice).collect();
-        make(&format!("{GAMES}/{id}"), &made_from, |to| {
+        made_from.extend(contents(&settings)?);
+        archive(&format!("{GAMES}/{id}"), made_from, |to| {
             let folder = Path::new(".runtime/unpacked").join(&id);
             let _ = fs::remove_dir_all(&folder);
             for part in parts {
@@ -102,25 +100,44 @@ fn pack() -> Result<()> {
             Ok(())
         })?;
     }
-    Ok(())
+
+    make("manual", contents(&files(Path::new(SITE))?)?, || {
+        for run in [&["install", "--frozen-lockfile"][..], &["build", "--out-dir", "../.runtime/assets/manual"]] {
+            let mut pnpm = Command::new("pnpm");
+            pnpm.args(run).current_dir(SITE).env("IN_APP", "1").stdout(Stdio::null());
+            let status = pnpm.status().context("pnpm builds the manual: is it installed?")?;
+            ensure!(status.success(), "pnpm can't {} the manual", run[0]);
+        }
+        // The pages have copies of their pictures.
+        Ok(fs::remove_dir_all(Path::new(ASSETS).join("manual/img"))?)
+    })
 }
 
-/// Makes an archive, unless it was already made from the same. The app reads the `.id` as well, to
-/// see whether it has something older.
-fn make(name: &str, made_from: &[&[u8]], fill: impl FnOnce(&mut Archive) -> Result<()>) -> Result<()> {
-    let id = hash(&[made_from, &[include_bytes!("pack.rs")]].concat().concat()[..])?;
-    let [file, stamp] = ["tar.xz", "id"].map(|it| PathBuf::from(format!("{ASSETS}/{name}.{it}")));
-    if file.exists() && fs::read_to_string(&stamp).is_ok_and(|it| it == id) {
+/// Runs `fill`, unless it already did for the same.
+fn make(name: &str, mut made_from: Vec<Vec<u8>>, fill: impl FnOnce() -> Result<()>) -> Result<()> {
+    made_from.push(include_bytes!("pack.rs").to_vec());
+    let id = hash(&made_from.concat()[..])?;
+    let stamp = PathBuf::from(format!("{ASSETS}/{name}.id"));
+    if fs::read_to_string(&stamp).is_ok_and(|it| it == id) {
         return Ok(());
     }
     eprintln!("packing {name}");
-    fs::create_dir_all(file.parent().unwrap())?;
+    fs::create_dir_all(stamp.parent().unwrap())?;
     let _ = fs::remove_file(&stamp);
-    let stream = MtStreamBuilder::new().preset(8).threads(4).encoder()?;
-    let mut archive = tar::Builder::new(XzEncoder::new_stream(File::create(&file)?, stream));
-    fill(&mut archive)?;
-    archive.into_inner()?.finish()?;
+    fill()?;
     Ok(fs::write(stamp, id)?)
+}
+
+/// The app reads the `.id` of an archive as well, to see whether it has something older.
+fn archive(name: &str, made_from: Vec<Vec<u8>>, fill: impl FnOnce(&mut Archive) -> Result<()>) -> Result<()> {
+    make(name, made_from, || {
+        let stream = MtStreamBuilder::new().preset(8).threads(4).encoder()?;
+        let file = File::create(format!("{ASSETS}/{name}.tar.xz"))?;
+        let mut archive = tar::Builder::new(XzEncoder::new_stream(file, stream));
+        fill(&mut archive)?;
+        archive.into_inner()?.finish()?;
+        Ok(())
+    })
 }
 
 fn add(to: &mut Archive, path: &Path, mode: u32, data: &[u8]) -> Result<()> {
@@ -130,12 +147,19 @@ fn add(to: &mut Archive, path: &Path, mode: u32, data: &[u8]) -> Result<()> {
     Ok(to.append_data(&mut header, path, data)?)
 }
 
-/// All in a folder and those in it, without hidden ones such as `.DS_Store`.
+/// The names and the insides of files.
+fn contents(files: &[PathBuf]) -> Result<Vec<Vec<u8>>> {
+    let read = |file: &PathBuf| Ok([file.to_string_lossy().into_owned().into_bytes(), fs::read(file)?]);
+    Ok(files.iter().map(read).collect::<Result<Vec<_>>>()?.concat())
+}
+
+/// All in a folder and those in it, without hidden ones such as `.DS_Store` and what pnpm makes.
 fn files(folder: &Path) -> Result<Vec<PathBuf>> {
     let mut found = Vec::new();
     let mut entries = fs::read_dir(folder)?.collect::<io::Result<Vec<_>>>()?;
     entries.sort_by_key(|it| it.file_name());
-    for entry in entries.iter().filter(|it| !it.file_name().to_string_lossy().starts_with('.')) {
+    let is_made = |name: &str| name.starts_with('.') || ["node_modules", "build"].contains(&name);
+    for entry in entries.iter().filter(|it| !is_made(&it.file_name().to_string_lossy())) {
         match entry.file_type()?.is_dir() {
             true => found.extend(files(&entry.path())?),
             false => found.push(entry.path()),

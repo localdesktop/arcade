@@ -19,6 +19,10 @@ const MARGIN: f32 = 28.0;
 const GAP: f32 = 22.0;
 /// Below each cover, for its name.
 pub const NAME: f32 = 28.0;
+
+/// What there is to read, with its page of the website. Google Play wants the first.
+const PAGES: [(&str, &str); 2] = [("Privacy", "privacy"), ("Manual", "manual/installing-games")];
+
 /// Seconds in which a cover fills the screen, and its curtain goes up.
 const GROW: f32 = 0.36;
 const CURTAIN: f32 = 0.3;
@@ -171,9 +175,13 @@ impl Wall {
                     if add_tile(ui, cover, state.games.is_empty()).clicked() {
                         actions.push(Action::Add);
                     }
-                    let corner = content.right_bottom() - grid.end;
-                    if privacy(ui, corner).clicked() {
-                        actions.push(Action::Privacy);
+                    let mut corner = content.right_bottom() - grid.end;
+                    for (name, page) in PAGES {
+                        let link = link(ui, corner, name);
+                        if link.clicked() {
+                            actions.push(Action::Read(page));
+                        }
+                        corner.x = link.rect.left() - MARGIN / 2.0;
                     }
                 });
         });
@@ -457,13 +465,12 @@ fn add_tile(ui: &Ui, rect: Rect, is_alone: bool) -> Response {
 }
 
 /// A small word below everything, with its right end at `corner`.
-fn privacy(ui: &Ui, corner: Pos2) -> Response {
-    let text = "Privacy";
+fn link(ui: &Ui, corner: Pos2, text: &str) -> Response {
     let galley = ui.painter().layout_no_wrap(text.into(), theme::name_font(), Color32::PLACEHOLDER);
     let place = Rect::from_min_max(corner - vec2(galley.size().x, MARGIN), corner);
     // Not over the names above it.
-    let touch = place.expand2(vec2(MARGIN, 7.0));
-    let response = ui.interact(touch, Id::unique("privacy"), Sense::click());
+    let touch = place.expand2(vec2(MARGIN / 2.0, 7.0));
+    let response = ui.interact(touch, Id::unique(text), Sense::click());
     response.widget_info(|| WidgetInfo::labeled(Role::Link, true, text));
     follow_focus(ui, &response);
     let lit = response.hovered() || widgets::shows_focus(&response);

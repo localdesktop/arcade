@@ -407,6 +407,53 @@ h3 {
   }
 }
 
+/* In the app, where the page is the whole screen */
+
+.ld-app {
+  --ld-top: 0px;
+}
+
+.ld-app .ld-paper {
+  --ifm-navbar-height: 0px;
+  width: 100%;
+}
+
+.ld-back {
+  position: fixed;
+  top: 5px;
+  left: 8px;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 50%;
+  color: var(--ld-ink);
+}
+
+.ld-back:hover {
+  background: var(--ld-line);
+}
+
+.ld-back svg {
+  width: 1.5rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Room for the button. */
+.ld-app :is(.menu, .container) {
+  padding-top: 3.75rem;
+}
+
+@media (max-width: 996px) {
+  .ld-app .menu {
+    padding: 8px 8px 8px 4rem;
+  }
+}
+
 /* Pictures */
 
 img[src$="#boxed"] {

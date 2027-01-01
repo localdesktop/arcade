@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.view.DisplayCutout;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
+import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.inputmethod.InputMethodManager;
@@ -76,12 +77,12 @@ public class Main extends NativeActivity {
     public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
         if (focused) {
-            useWholeScreen();
+            useWholeScreen(getWindow());
         }
     }
 
-    private void useWholeScreen() {
-        View view = getWindow().getDecorView();
+    static void useWholeScreen(Window window) {
+        View view = window.getDecorView();
         if (Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController bars = view.getWindowInsetsController();
             bars.setSystemBarsBehavior(
@@ -93,6 +94,16 @@ public class Main extends NativeActivity {
                     | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                     | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
         }
+    }
+
+    /** Shows a page of the website. */
+    void read(final String page) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                new Reader(Main.this, page).show();
+            }
+        });
     }
 
     void keyboard(final boolean show) {

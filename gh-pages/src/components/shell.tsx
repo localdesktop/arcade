@@ -2,6 +2,7 @@ import React, { type CSSProperties } from "react";
 import Link from "@docusaurus/Link";
 import { useLocation } from "@docusaurus/router";
 import useBaseUrl from "@docusaurus/useBaseUrl";
+import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
 import { BEAR } from "./bear";
 
 export const SECTIONS = [
@@ -9,11 +10,12 @@ export const SECTIONS = [
   { id: "download", label: "Download", to: "/#download" },
 ];
 
-/** Whether the page is the home page, and which of the sections it is in. */
+/** Whether the page is in the app or is the home page, and which of the sections it is in. */
 export function usePlace() {
   const { pathname } = useLocation();
   const manual = useBaseUrl("/manual/");
-  return { isHome: pathname === useBaseUrl("/"), at: pathname.startsWith(manual) ? 0 : -1 };
+  const isInApp = useDocusaurusContext().siteConfig.customFields!.isInApp as boolean;
+  return { isInApp, isHome: pathname === useBaseUrl("/"), at: pathname.startsWith(manual) ? 0 : -1 };
 }
 
 export const css = (vars: Record<string, string | number>) => vars as CSSProperties;

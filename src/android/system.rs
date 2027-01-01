@@ -62,14 +62,11 @@ fn resolver<'a>(env: &mut JNIEnv<'a>, activity: &JObject) -> Result<JObject<'a>>
     Ok(env.call_method(activity, "getContentResolver", call, &[])?.l()?)
 }
 
-/// Shows a page in the browser.
-pub fn browse(app: &AndroidApp, address: &str) -> Result<()> {
+/// Shows a page of the website, which is in the app.
+pub fn read(app: &AndroidApp, page: &str) -> Result<()> {
     with_java(app, |env, activity| {
-        let (uri, action) = (uri(env, address)?, env.new_string("android.intent.action.VIEW")?);
-        let call = "(Ljava/lang/String;Landroid/net/Uri;)V";
-        let intent = env.new_object("android/content/Intent", call, &[(&action).into(), (&uri).into()])?;
-        env.call_method(activity, "startActivity", "(Landroid/content/Intent;)V", &[(&intent).into()])?;
-        Ok(())
+        let page = env.new_string(page)?;
+        Ok(env.call_method(activity, "read", "(Ljava/lang/String;)V", &[(&page).into()])?.v()?)
     })
 }
 

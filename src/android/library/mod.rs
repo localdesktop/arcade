@@ -176,8 +176,8 @@ pub enum Action {
     /// End it, or stop what is done for it.
     Stop(GameId),
     Add,
-    /// Google Play wants the app to lead there.
-    Privacy,
+    /// Show a page of the website.
+    Read(&'static str),
     Remove(GameId),
     Retry(GameId),
     SetOptions(GameId, Options),

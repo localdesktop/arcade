@@ -1,6 +1,10 @@
 # Local Desktop Arcade
 
-Windows games on Android, from the makers of [Local Desktop](https://localdesktop.github.io). The [user manual](https://localdesktop.github.io/arcade/) is on the website.
+Windows games on Android, from the makers of [Local Desktop](https://localdesktop.github.io). The [user manual](https://localdesktop.github.io/arcade/) is on the website and in the app.
+
+![Alice Greenfingers 2, with the bar of Local Desktop Arcade at its right](docs/alice-greenfingers-2.webp)
+
+<img src="gh-pages/static/img/library.webp" width="32.8%" alt="The library"> <img src="gh-pages/static/img/buttons.webp" width="32.8%" alt="Arranging the buttons of a game"> <img src="gh-pages/static/img/openttd.webp" width="32.8%" alt="OpenTTD">
 
 Tap **+** and choose a game, or open or share its file in another app. It gets a cover on the wall. Tap the cover to play.
 
@@ -42,7 +46,7 @@ cargo apk --release --aab  # the bundle for Google Play
 cargo test --lib
 ```
 
-Before the first build, `src/bin/pack.rs` downloads Linux, Wine and the games, and packs them into `.runtime/assets`. That needs `7z` and takes some minutes. `src/bin/linux.lock` pins every package of Linux and Wine by its checksum. To update it, change the constants in `pack.rs` and run `cargo run --release --bin pack lock`. See [ARCHITECTURE.md](ARCHITECTURE.md).
+Before the first build, `src/bin/pack.rs` downloads Linux, Wine and the games, and packs them into `.runtime/assets`, with the manual from `gh-pages`. That needs `7z` and `pnpm`, and takes some minutes. `src/bin/linux.lock` pins every package of Linux and Wine by its checksum. To update it, change the constants in `pack.rs` and run `cargo run --release --bin pack lock`. See [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Website
 
