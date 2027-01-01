@@ -12,7 +12,7 @@ Swipe back to open the bar. **Library** leaves the game running in the backgroun
 | Button | What it does |
 |---|---|
 | **Buttons** | Shows buttons and sticks over the game, or hides them |
-| **Pencil** | Changes them. It is there while they are shown |
+| **Pencil** | Changes them, or what your controller does. It is there while buttons are shown or a controller is connected |
 | **Keyboard** | Opens Android's keyboard, which types in the game |
 | **Touch**, **Mouse** | Changes what your fingers do |
 | **Sound** | Turns the sound of the game off and on |
